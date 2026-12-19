@@ -735,7 +735,8 @@ PAGES.teachers = async (arg) => {
     return `<div class="card" style="margin-top:16px"><div class="row between"><h3>${esc(c.name)}</h3>${ed ? `<button class="btn ghost sm" data-addt="${c.id}">+ Мұғалім қосу</button>` : ''}</div>
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Пән</th><th>Мұғалім</th>${canLogin ? '<th>Логин</th>' : ''}${ed ? '<th></th>' : ''}</tr></thead><tbody>
     ${list.map((x) => { const u = users.find((y) => y.role === 'subject_teacher' && y.name === x.name && y.active);
-      return `<tr><td>${esc(x.subject)}</td><td>${esc(x.name)}</td>${canLogin ? `<td class="small">${u ? `${esc(u.login)} <button class="btn ghost sm" data-reset="${u.id}">жаңа құпиясөз</button>` : `<button class="btn ghost sm" data-tlogin="${esc(x.name)}">Логин ашу</button>`}</td>` : ''}
+      const st = !u && (ST.B.staff || []).find((y) => y.name === x.name && y.role !== 'subject_teacher');
+      return `<tr><td>${esc(x.subject)}</td><td>${esc(x.name)}</td>${canLogin ? `<td class="small">${u ? `${esc(u.login)} <button class="btn ghost sm" data-reset="${u.id}">жаңа құпиясөз</button>` : st ? `<span class="muted" title="Бұл логинмен өз пәнінің нәтижелерін де көреді">${esc(st.login)} · ${esc(ROLES[st.role])}</span>` : `<button class="btn ghost sm" data-tlogin="${esc(x.name)}">Логин ашу</button>`}</td>` : ''}
       ${ed ? `<td class="nowrap"><button class="btn ghost sm" data-et="${x.id}">Өзгерту</button> <button class="btn danger sm" data-rt="${x.id}">Шығару</button></td>` : ''}</tr>`; }).join('') || '<tr><td colspan="4" class="muted">Мұғалім енгізілмеген</td></tr>'}
     </tbody></table></div></div>`; }).join('')}`);
   if ($('#tSel')) $('#tSel').onchange = () => { location.hash = '#/teachers/' + $('#tSel').value; };

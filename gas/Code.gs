@@ -285,7 +285,7 @@ function teacherClassIds_(u) {
 }
 function visibleClassIds_() {
   if (SEE_ALL.includes(ME.role)) return S.classes.map((c) => c.id);
-  if (ME.role === 'class_teacher') return [ME.class_id];
+  if (ME.role === 'class_teacher') return [...new Set([ME.class_id, ...teacherClassIds_(ME)])];
   if (ME.role === 'subject_teacher') return teacherClassIds_(ME);
   return [];
 }
@@ -379,6 +379,7 @@ ACTIONS.bootstrap = function (d) {
   if (ME.role === 'director') out.users = S.users.map(publicUser_);
   else if (ME.role === 'specialist') out.users = S.users.filter((u) => ['student', 'parent', 'subject_teacher'].includes(u.role)).map(publicUser_);
   else if (ME.role === 'class_teacher') out.users = S.users.filter((u) => (['student', 'parent'].includes(u.role) && sids.has(u.student_id)) || u.role === 'subject_teacher').map(publicUser_);
+  out.staff = S.users.filter((u) => u.active && STAFF.includes(u.role)).map((u) => ({ name: u.name, role: u.role, login: u.login }));
   if (ME.role === 'director') { ensureLog_(); out.log = S.log.slice(-300).reverse(); }
   return out;
 };
@@ -545,6 +546,8 @@ ACTIONS.createLogin = function (d) {
     const classId = ['class_teacher', 'deputy'].includes(kind) ? Number(d.class_id) || null : null;
     if (kind === 'class_teacher' && !classId) fail(400, 'Сыныпты таңдаңыз');
     if (S.users.some((x) => x.role === kind && x.name === name && x.active)) fail(400, 'Бұл адамның логині бар');
+    const other = S.users.find((x) => x.active && x.name === name && STAFF.includes(x.role));
+    if (other) fail(400, `${name} — ${ROLES[other.role]}, оның логині бар (${other.login}). Екінші логин қажет емес: сол логинмен кіреді`);
     u = { name, role: kind, class_id: classId, student_id: null };
   }
   const password = genPassword_();
