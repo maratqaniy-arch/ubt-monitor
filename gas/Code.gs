@@ -70,27 +70,63 @@ function sheet_(name) {
   }
   return sh;
 }
-function load_() {
-  for (const name of Object.keys(SCHEMA)) {
-    const values = sheet_(name).getDataRange().getValues();
-    const head = (values[0] || []).map(String);
-    const { cols, num } = SCHEMA[name];
-    S[name] = values.slice(1).filter((r) => r.some((c) => c !== '' && c != null)).map((r) => {
-      const o = {};
-      cols.forEach((c) => {
-        const i = head.indexOf(c);
-        let v = i >= 0 ? r[i] : '';
-        if (v instanceof Date) v = Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
-        if (v === '' || v == null) v = null;
-        else if (num.includes(c)) { const n = Number(v); v = Number.isNaN(n) ? null : n; }
-        else v = String(v);
-        o[c] = v;
-      });
-      return o;
+// ---------- Кэш (оқу жылдамдығы үшін) ----------
+// Оқу сұраулары деректерді кэштен алады; жазу сұраулары әрқашан кестенің өзінен оқиды,
+// сондықтан кестеге қолмен енгізілген түзету ешқашан үстінен жазылып кетпейді.
+const CACHE_TTL = 900;       // 15 минут
+const CACHE_CHUNK = 40000;   // бір бөлік (кирилл таңбалары 2 байт, шегі 100 КБ)
+function cacheGet_(name) {
+  try {
+    const c = CacheService.getScriptCache();
+    const n = Number(c.get('tbl_' + name));
+    if (!n) return null;
+    const keys = []; for (let i = 0; i < n; i++) keys.push('tbl_' + name + '_' + i);
+    const got = c.getAll(keys);
+    let str = '';
+    for (const k of keys) { if (got[k] == null) return null; str += got[k]; }
+    return JSON.parse(str);
+  } catch (e) { return null; }
+}
+function cachePut_(name, rows) {
+  try {
+    const str = JSON.stringify(rows);
+    if (str.length > CACHE_CHUNK * 60) return;
+    const c = CacheService.getScriptCache();
+    const obj = {}; let n = 0;
+    for (let i = 0; i < str.length; i += CACHE_CHUNK) obj['tbl_' + name + '_' + (n++)] = str.slice(i, i + CACHE_CHUNK);
+    c.putAll(obj, CACHE_TTL);
+    c.put('tbl_' + name, String(n), CACHE_TTL);
+  } catch (e) { /* кэш міндетті емес */ }
+}
+function readSheet_(name) {
+  const values = sheet_(name).getDataRange().getValues();
+  const head = (values[0] || []).map(String);
+  const { cols, num } = SCHEMA[name];
+  return values.slice(1).filter((r) => r.some((c) => c !== '' && c != null)).map((r) => {
+    const o = {};
+    cols.forEach((c) => {
+      const i = head.indexOf(c);
+      let v = i >= 0 ? r[i] : '';
+      if (v instanceof Date) v = Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
+      if (v === '' || v == null) v = null;
+      else if (num.includes(c)) { const n = Number(v); v = Number.isNaN(n) ? null : n; }
+      else v = String(v);
+      o[c] = v;
     });
+    return o;
+  });
+}
+// useCache=true — тек оқу үшін; log парағы қажет болғанда ғана оқылады
+function load_(useCache, withLog) {
+  for (const name of Object.keys(SCHEMA)) {
     DIRTY[name] = false;
+    if (name === 'log' && useCache && !withLog) { S.log = null; continue; }
+    let rows = useCache ? cacheGet_(name) : null;
+    if (!rows) { rows = readSheet_(name); cachePut_(name, rows); }
+    S[name] = rows;
   }
 }
+function ensureLog_() { if (!S.log) S.log = readSheet_('log'); }
 function flush_() {
   let any = false;
   for (const name of Object.keys(SCHEMA)) {
@@ -102,6 +138,7 @@ function flush_() {
     sh.clearContents();
     sh.getRange(1, 1, rows.length, cols.length).setNumberFormat('@').setValues(rows);
     DIRTY[name] = false;
+    cachePut_(name, S[name]);
   }
   if (any) { SpreadsheetApp.flush(); CacheService.getScriptCache().remove('public_v1'); }
 }
@@ -109,7 +146,7 @@ let NEXT_ID = 0;
 function newId_() {
   if (!NEXT_ID) {
     let m = 100;
-    for (const name of Object.keys(SCHEMA)) for (const o of S[name]) if (typeof o.id === 'number' && o.id > m) m = o.id;
+    for (const name of Object.keys(SCHEMA)) for (const o of (S[name] || [])) if (typeof o.id === 'number' && o.id > m) m = o.id;
     NEXT_ID = m;
   }
   return ++NEXT_ID;
@@ -200,7 +237,7 @@ function rpc(token, action, data) {
       lock = LockService.getScriptLock();
       if (!lock.tryLock(25000)) fail(503, 'Жүйе бос емес, біраздан соң қайталаңыз');
     }
-    load_();
+    load_(READ.includes(action), false);
     ME = null;
     if (token) {
       const uid = CacheService.getScriptCache().get('sess_' + token);
@@ -342,7 +379,7 @@ ACTIONS.bootstrap = function (d) {
   if (ME.role === 'director') out.users = S.users.map(publicUser_);
   else if (ME.role === 'specialist') out.users = S.users.filter((u) => ['student', 'parent', 'subject_teacher'].includes(u.role)).map(publicUser_);
   else if (ME.role === 'class_teacher') out.users = S.users.filter((u) => (['student', 'parent'].includes(u.role) && sids.has(u.student_id)) || u.role === 'subject_teacher').map(publicUser_);
-  if (ME.role === 'director') out.log = S.log.slice(-300).reverse();
+  if (ME.role === 'director') { ensureLog_(); out.log = S.log.slice(-300).reverse(); }
   return out;
 };
 
@@ -573,7 +610,7 @@ function setup() {
     const head = (sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0] || []).map(String);
     if (sh.getLastRow() > 0 && head.join('|') !== SCHEMA[name].cols.join('|')) sh.setName(name + '_ескі_v1');
   });
-  load_();
+  load_(false, true);
   ME = null;
   if (!S.settings.some((x) => x.key === 'year')) put_('settings', { key: 'year', value: '2026-2027' });
   const out = [];
@@ -607,4 +644,19 @@ function setup() {
     sh.getRange(1, 1, out.length + 1, 1).setValues([['Уақытша логиндер — таратқаннан кейін осы парақты өшіріңіз']].concat(out.map((x) => [x])));
   }
   Logger.log('Дайын! ' + out.length + ' логин жасалды. Кесте: ' + ss.getUrl());
+}
+
+// ---------- Скриптті «ояу» ұстау ----------
+// warm() әр 10 минут сайын іске қосылып, кестені қайта оқиды және кэшті жаңартады
+// (кестеге қолмен енгізілген түзету де 10 минут ішінде сайтқа шығады).
+function warm() {
+  load_(false, false);
+  CacheService.getScriptCache().remove('public_v1');
+}
+// Бір рет қолмен іске қосылады: warm() үшін 10 минуттық таймер орнатады
+function installWarmup() {
+  ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'warm').forEach((t) => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('warm').timeBased().everyMinutes(10).create();
+  warm();
+  Logger.log('Дайын: warm() әр 10 минут сайын іске қосылады');
 }

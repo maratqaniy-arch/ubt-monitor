@@ -44,6 +44,15 @@ const fmt = (x) => (x == null ? '—' : String(r1(x)).replace('.', ','));
 const pct = (a, b) => (b ? Math.round(a / b * 1000) / 10 : 0);
 const fdate = (d) => (d ? d.split('-').reverse().join('.') : '');
 
+// ---------- Браузердегі кэш (беттер лезде ашылуы үшін) ----------
+const LS = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* толса — елемейміз */ } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) { /* */ } },
+};
+const bootKey = () => 'ubt_boot_' + (ST.year || 'cur');
+function clearCache() { try { Object.keys(localStorage).filter((k) => k.startsWith('ubt_boot_')).forEach((k) => localStorage.removeItem(k)); } catch (e) { /* */ } }
+
 // ---------- Сервермен байланыс ----------
 async function call(action, data) {
   let res;
@@ -60,7 +69,7 @@ async function call(action, data) {
   }
   return res.data;
 }
-function setToken(t) { ST.token = t; try { t ? localStorage.setItem('ubt_token', t) : localStorage.removeItem('ubt_token'); } catch (e) { /* */ } }
+function setToken(t) { ST.token = t; try { t ? localStorage.setItem('ubt_token', t) : localStorage.removeItem('ubt_token'); } catch (e) { /* */ } if (!t) clearCache(); }
 
 function toast(msg, err) {
   const d = document.createElement('div'); d.className = 'toast' + (err ? ' err' : ''); d.textContent = msg;
@@ -231,7 +240,7 @@ function renderChrome() {
     <button class="btn ghost sm" id="pwBtn" title="Құпиясөзді ауыстыру">🔑</button><button class="btn ghost sm" id="outBtn">Шығу</button>`;
   $('#outBtn').onclick = async () => { try { await call('logout'); } catch (e) { /* */ } setToken(null); ST.me = null; ST.B = null; location.hash = '#/'; render(); };
   $('#pwBtn').onclick = () => passwordModal(false);
-  const ys = $('#yearSel'); if (ys) ys.onchange = () => { ST.year = ys.value; boot().then(render); };
+  const ys = $('#yearSel'); if (ys) ys.onchange = () => { ST.year = ys.value; if (bootFromCache()) { render(); refreshInBackground(); } else boot().then(render); };
   const r = role();
   const L = (h, ico, t) => `<a href="${h}" data-h="${h}"><span class="ico">${ico}</span>${t}</a>`;
   let nav = '';
@@ -256,8 +265,18 @@ function renderChrome() {
 // ---------- Беттер ----------
 const PAGES = {};
 
+async function loadPublic() {
+  if (ST.pub) return ST.pub;
+  const c = LS.get('ubt_pub');
+  if (c) {
+    ST.pub = c;
+    call('public').then((p) => { const ch = JSON.stringify(p) !== JSON.stringify(c); ST.pub = p; LS.set('ubt_pub', p); if (ch && safeToRerender() && !(ST.me && ST.B && location.hash.startsWith('#/dash'))) render(); }).catch(() => {});
+    return c;
+  }
+  ST.pub = await call('public'); LS.set('ubt_pub', ST.pub); return ST.pub;
+}
 PAGES.home = async () => {
-  if (!ST.pub) ST.pub = await call('public');
+  await loadPublic();
   const P = ST.pub, L = P.latest;
   const podium = (arr, max) => (arr && arr.length ? `<div class="podium">${[1, 0, 2].map((i) => arr[i] ? `<div class="pod p${i + 1}"><div class="medal">${i + 1}</div>
     <div class="nm">${esc(arr[i].name)}</div><div class="small muted">${esc(arr[i].class_name)}</div><div class="sc">${arr[i].total}</div><div class="tiny muted">${max} балдан</div></div>` : '<div></div>').join('')}</div>` : '<div class="empty">Нәтиже әлі енгізілмеген</div>');
@@ -285,7 +304,7 @@ PAGES.home = async () => {
 };
 
 PAGES.kesteler = async (arg) => {
-  let P = ST.pub; if (!P) P = ST.pub = await call('public');
+  const P = await loadPublic();
   const classes = P.classes;
   const cid = Number(arg) || (ST.me && ST.me.class_id) || (classes[0] && classes[0].id);
   const rows = P.schedule.filter((x) => x.class_id === cid).sort((a, b) => a.sort - b.sort);
@@ -583,7 +602,7 @@ PAGES.enter = async (arg) => {
     const c = calc(r);
     $('.tot', tr).innerHTML = ab ? '<span class="muted small">—</span>' : any ? pill(c.total, c.max, c.passed) : '';
   };
-  $$('#rt tbody tr[data-sid]').forEach((tr) => { upd(tr); tr.addEventListener('input', () => upd(tr)); tr.addEventListener('change', () => upd(tr)); });
+  $$('#rt tbody tr[data-sid]').forEach((tr) => { upd(tr); tr.addEventListener('input', () => { ST.dirty = true; upd(tr); }); tr.addEventListener('change', () => { ST.dirty = true; upd(tr); }); });
   $$('#rt input.sc').forEach((x, i, all) => { x.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const n = all[i + 5] || all[i + 1]; if (n) n.focus(); } }); });
   const go = () => { location.hash = `#/enter/${$('#tSel').value}/${$('#cSel').value}`; };
   $('#tSel').onchange = go; $('#cSel').onchange = go;
@@ -899,9 +918,28 @@ PAGES.year = async () => {
 async function boot() {
   ST.B = await call('bootstrap', ST.year ? { year: ST.year } : {});
   ST.me = ST.B.me; reindex();
+  LS.set(bootKey(), { token: ST.token, B: ST.B });
 }
-async function reload(rerender = true) { await boot(); ST.pub = null; if (rerender) render(); }
+// Кэштегі деректермен бірден көрсету; жаңасын фонда алып, өзгерсе ғана қайта көрсету
+function bootFromCache() {
+  const c = LS.get(bootKey());
+  if (!c || c.token !== ST.token || !c.B) return false;
+  ST.B = c.B; ST.me = c.B.me; reindex(); return true;
+}
+function safeToRerender() {
+  if (document.querySelector('.modal-bg')) return false;
+  if (ST.dirty) return false;
+  const a = document.activeElement;
+  return !(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName));
+}
+async function refreshInBackground() {
+  const before = JSON.stringify(ST.B);
+  try { await boot(); } catch (e) { return; }
+  if (JSON.stringify(ST.B) !== before && safeToRerender()) render();
+}
+async function reload(rerender = true) { ST.dirty = false; await boot(); ST.pub = null; LS.del('ubt_pub'); if (rerender) render(); }
 async function render() {
+  ST.dirty = false;
   const h = (location.hash || '#/').slice(2);
   const [name, ...rest] = h.split('/');
   const arg = rest.join('/');
@@ -918,7 +956,15 @@ window.addEventListener('hashchange', render);
 window.addEventListener('unhandledrejection', (e) => e.preventDefault());
 $('#menuBtn').onclick = () => $('#side').classList.toggle('open');
 (async function start() {
-  if (ST.token) { try { await boot(); } catch (e) { setToken(null); ST.me = null; ST.B = null; } }
+  if (ST.token) {
+    if (bootFromCache()) {
+      await render();
+      refreshInBackground();
+      if (ST.me && ST.me.must_change) passwordModal(true);
+      return;
+    }
+    try { await boot(); } catch (e) { setToken(null); ST.me = null; ST.B = null; }
+  }
   await render();
   if (ST.me && ST.me.must_change) passwordModal(true);
 })();
