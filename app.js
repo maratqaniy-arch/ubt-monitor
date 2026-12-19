@@ -218,6 +218,7 @@ function renderChrome() {
   const logged = !!(ST.me && ST.B);
   $('#wrap').classList.toggle('public', !logged);
   $('#side').classList.toggle('hidden', !logged);
+  $('#menuBtn').classList.toggle('hidden', !logged);
   const tr = $('#topRight');
   if (!logged) {
     tr.innerHTML = `<a class="btn ghost sm" href="#/kesteler">Дайындық кестесі</a> <a class="btn sm" href="#/login">Кіру</a>`;
