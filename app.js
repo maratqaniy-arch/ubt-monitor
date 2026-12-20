@@ -226,11 +226,15 @@ const subjOptions = (sel) => `<option value="">—</option>` + PROFILE.map((k) =
 function renderChrome() {
   const logged = !!(ST.me && ST.B);
   $('#wrap').classList.toggle('public', !logged);
-  $('#side').classList.toggle('hidden', !logged);
-  $('#menuBtn').classList.toggle('hidden', !logged);
+  $('#side').classList.remove('hidden');
   const tr = $('#topRight');
+  const L = (h, ico, t) => `<a href="${h}" data-h="${h}"><span class="ico">${ico}</span>${t}</a>`;
+  const markOn = () => { const h = location.hash || '#/'; $$('#side a, #topRight a.navl').forEach((a) => a.classList.toggle('on', h === a.dataset.h || (a.dataset.h.length > 2 && a.dataset.h !== '#/dash' && h.startsWith(a.dataset.h + '/')) || (a.dataset.h === '#/news' && h.startsWith('#/post/') && ST.postType === 'news') || (a.dataset.h === '#/announce' && h.startsWith('#/post/') && ST.postType === 'announce'))); };
   if (!logged) {
-    tr.innerHTML = `<a class="btn ghost sm" href="#/kesteler">Дайындық кестесі</a> <a class="btn sm" href="#/login">Кіру</a>`;
+    const P = [['#/news', 'Жаңалықтар'], ['#/announce', 'Хабарландырулар'], ['#/kesteler', 'Дайындық кестесі']];
+    tr.innerHTML = `<span class="pub-links">${P.map(([h, t]) => `<a class="btn ghost sm navl" href="${h}" data-h="${h}">${t}</a>`).join('')}</span><a class="btn sm" href="#/login">Кіру</a>`;
+    $('#side').innerHTML = L('#/', '🏠', 'Басты бет') + L('#/news', '📰', 'Жаңалықтар') + L('#/announce', '📢', 'Хабарландырулар') + L('#/kesteler', '🗓️', 'Дайындық кестесі') + L('#/login', '🔐', 'Жүйеге кіру');
+    markOn();
     return;
   }
   const yrs = ST.B.years || [];
@@ -242,24 +246,24 @@ function renderChrome() {
   $('#pwBtn').onclick = () => passwordModal(false);
   const ys = $('#yearSel'); if (ys) ys.onchange = () => { ST.year = ys.value; if (bootFromCache()) { render(); refreshInBackground(); } else boot().then(render); };
   const r = role();
-  const L = (h, ico, t) => `<a href="${h}" data-h="${h}"><span class="ico">${ico}</span>${t}</a>`;
   let nav = '';
   if (r === 'student' || r === 'parent') {
     const s = ST.B.students[0];
-    nav = L('#/dash', '🏠', r === 'parent' ? 'Баламның нәтижесі' : 'Менің нәтижелерім') + (s ? L('#/student/' + s.id, '🎯', 'Мақсат және мамандық') : '') + L('#/kesteler', '🗓️', 'Дайындық кестесі');
+    nav = L('#/dash', '🏠', r === 'parent' ? 'Баламның нәтижесі' : 'Менің нәтижелерім') + (s ? L('#/student/' + s.id, '🎯', 'Мақсат және мамандық') : '') + L('#/kesteler', '🗓️', 'Дайындық кестесі')
+      + L('#/news', '📰', 'Жаңалықтар') + L('#/announce', '📢', 'Хабарландырулар');
   } else {
     nav = L('#/dash', '🏠', 'Басты бет');
     nav += r === 'class_teacher' ? L('#/class/' + ST.me.class_id, '👥', 'Менің сыныбым') : L('#/classes', '👥', 'Сыныптар');
     if (canEnter()) nav += L('#/enter', '✍️', 'Нәтиже енгізу');
     nav += L('#/tests', '📋', 'Сынақтар') + L('#/analysis', '📊', 'Талдау') + L('#/teachers', '👩‍🏫', 'Пән мұғалімдері');
     if (r !== 'subject_teacher') nav += L('#/career', '🎓', 'Кәсіби бағдар') + L('#/reports', '🖨️', 'Есептер');
+    nav += `<div class="grp">Ақпарат</div>` + L('#/news', '📰', 'Жаңалықтар') + L('#/announce', '📢', 'Хабарландырулар');
     nav += `<div class="grp">Басқару</div>` + L('#/kesteler', '🗓️', 'Дайындық кестесі');
     if (['director', 'specialist', 'class_teacher'].includes(r)) nav += L('#/users', '🔐', r === 'director' ? 'Пайдаланушылар' : 'Логиндер');
     if (r === 'director') nav += L('#/log', '🧾', 'Өзгерістер журналы') + L('#/year', '📦', 'Оқу жылы және архив');
   }
   $('#side').innerHTML = nav + `<div class="grp">${esc(ST.me.role_name)}</div><div class="small muted" style="padding:0 12px">${esc(ST.me.name)}${ST.me.class_name ? ', ' + esc(ST.me.class_name) : ''}<br>Логин: ${esc(ST.me.login)}</div>`;
-  const h = location.hash || '#/';
-  $$('#side a').forEach((a) => a.classList.toggle('on', h === a.dataset.h || (a.dataset.h !== '#/dash' && h.startsWith(a.dataset.h + '/'))));
+  markOn();
 }
 
 // ---------- Беттер ----------
@@ -291,13 +295,17 @@ PAGES.home = async () => {
     </div>
     <div class="center"><img src="logo.png" alt="Мектеп логотипі"></div>
   </section>
+  ${P.news ? `<div class="grid g2" style="margin-top:20px">
+    <div class="card"><div class="row between"><h2>📰 Жаңалықтар</h2><a class="small" href="#/news">Барлығы →</a></div>${newsMini(P.news.news)}</div>
+    <div class="card"><div class="row between"><h2>📢 Хабарландырулар</h2><a class="small" href="#/announce">Барлығы →</a></div>${newsMini(P.news.announce)}</div>
+  </div>` : ''}
   <div class="grid g2" style="margin-top:20px">
     <div class="card"><div class="row between"><h2>🏆 Үздік үштік</h2>${L ? `<span class="chip amber">${esc(L.name)} · ${fdate(L.date)}</span>` : ''}</div>
       <p class="small muted" style="margin-top:-4px">Соңғы сынақтың ең жоғары 3 нәтижесі (140 балдан)</p>${podium(L && L.top, 140)}</div>
     <div class="card"><div class="row between"><h2>🎨 Шығармашылық: үздік 3</h2>${L ? `<span class="chip amber">${esc(L.name)}</span>` : ''}</div>
       <p class="small muted" style="margin-top:-4px">Шығармашылық емтихан таңдағандар: тарих + оқу сауаттылығы (30 балдан)</p>${podium(L && L.top_creative, 30)}</div>
   </div>
-  ${L ? `<div class="grid g3" style="margin-top:16px"><div class="stat"><b>${L.tested}</b><span>соңғы сынаққа қатысты</span></div>
+  ${L ? `<div class="grid g3 st3" style="margin-top:16px"><div class="stat"><b>${L.tested}</b><span>соңғы сынаққа қатысты</span></div>
     <div class="stat"><b>${fmt(L.avg)}</b><span>орташа балл (140 балдан)</span></div>
     <div class="stat amber"><b>${P.classes.map((c) => c.name.replace('11 ', '')).join(' · ')}</b><span>11-сыныптар</span></div></div>` : ''}
   <div class="foot">© ${esc(P.school)} · ҰБТ MONITOR 2027</div>`);
@@ -318,6 +326,143 @@ PAGES.kesteler = async (arg) => {
     </tbody></table></div>` : '<div class="empty">Кесте әлі енгізілмеген</div>'}</div>`);
   $$('.tabs button').forEach((b) => { b.onclick = () => { location.hash = '#/kesteler/' + b.dataset.c; }; });
 };
+
+// ---------- Жаңалықтар мен хабарландырулар ----------
+const NEWS_T = { news: { one: 'Жаңалық', many: 'Жаңалықтар', ico: '📰' }, announce: { one: 'Хабарландыру', many: 'Хабарландырулар', ico: '📢' } };
+const canNews = () => !!(ST.me && ST.B && ['director', 'specialist'].includes(role()));
+const photoUrl = (id, w) => (window.UBT_PHOTO_BASE ? window.UBT_PHOTO_BASE + id : `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w${w || 1000}`);
+const photoAlt = (id, w) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w || 1000}`;
+const imgTag = (id, w, cls) => `<img class="${cls || ''}" loading="lazy" decoding="async" src="${photoUrl(id, w)}" data-alt="${photoAlt(id, w)}" onerror="if(this.dataset.alt){this.src=this.dataset.alt;this.dataset.alt=''}" alt="">`;
+const MONTHS = ['қаңтар', 'ақпан', 'наурыз', 'сәуір', 'мамыр', 'маусым', 'шілде', 'тамыз', 'қыркүйек', 'қазан', 'қараша', 'желтоқсан'];
+const ndate = (d) => { if (!d) return ''; const [y, m, dd] = d.split('-').map(Number); return `${dd} ${MONTHS[m - 1]} ${y}`; };
+function richText(t) {
+  return String(t || '').split(/\n{2,}/).map((p) => '<p>' + esc(p).replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)»"'])/g, '<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\n/g, '<br>') + '</p>').join('');
+}
+function newsMini(items) {
+  if (!items || !items.length) return '<div class="empty">Әзірге жазба жоқ</div>';
+  return `<div class="nmini">${items.map((n) => `<a class="nmi" href="#/post/${n.id}">${n.photos[0] ? imgTag(n.photos[0], 200, 'th') : ''}<div><b>${esc(n.title)}</b><span class="tiny muted">${ndate(n.date)}</span></div></a>`).join('')}</div>`;
+}
+function newsCard(n) {
+  return `<a class="ncard${n.photos[0] ? '' : ' nophoto'}" href="#/post/${n.id}">${n.photos[0] ? `<div class="nimg">${imgTag(n.photos[0], 600)}${n.photos.length > 1 ? `<span class="ncount">📷 ${n.photos.length}</span>` : ''}</div>` : ''}
+    <div class="nbody"><span class="tiny muted">${ndate(n.date)}${n.source ? ' · ' + esc(n.source) : ''}</span><h3>${esc(n.title)}</h3><p class="small">${esc(n.excerpt)}</p><span class="small more">Толық оқу →</span></div></a>`;
+}
+async function newsListPage(type) {
+  const T = NEWS_T[type], key = 'ubt_nl_' + type;
+  const head = `<div class="row between"><h1>${T.ico} ${T.many}</h1>${canNews() ? `<a class="btn" href="#/news-edit/new-${type}">+ ${T.one} қосу</a>` : ''}</div>
+    <p class="muted">${type === 'announce' ? 'Ұлттық тестілеу орталығының және мектептің оқушыларға арналған хабарландырулары.' : 'Мектеп өміріндегі жаңалықтар.'} Барлығына ашық.</p>`;
+  let items = [], total = 0;
+  const draw = () => {
+    setMainKeep(head + (items.length ? `<div class="nlist">${items.map(newsCard).join('')}</div>` : '<div class="empty">Әзірге жазба жоқ</div>')
+      + (items.length < total ? '<div class="center" style="margin-top:16px"><button class="btn ghost" id="more">Тағы көрсету</button></div>' : ''));
+    const m = $('#more');
+    if (m) m.onclick = async () => { m.disabled = true; m.textContent = 'Жүктелуде…'; try { const r = await call('newsList', { type, offset: items.length, limit: 10 }); items = items.concat(r.items); total = r.total; draw(); } catch (e) { toast(e.message, true); m.disabled = false; } };
+  };
+  const c = LS.get(key);
+  if (c) { items = c.items; total = c.total; draw(); }
+  else setMain(head + '<div class="loader">Жүктелуде…</div>');
+  const hash = location.hash;
+  try {
+    const r = await call('newsList', { type, offset: 0, limit: 10 });
+    LS.set(key, r);
+    if (location.hash !== hash) return;
+    if (!c || JSON.stringify(c) !== JSON.stringify(r)) { items = r.items; total = r.total; draw(); }
+  } catch (e) { if (!c) setMain(head + `<div class="empty">Қате: ${esc(e.message)}</div>`); }
+}
+function setMainKeep(html) { const y = window.scrollY; setMain(html); window.scrollTo(0, y); }
+PAGES.news = () => newsListPage('news');
+PAGES.announce = () => newsListPage('announce');
+PAGES.post = async (arg) => {
+  setMain('<div class="loader">Жүктелуде…</div>');
+  const n = await call('newsGet', { id: Number(arg) });
+  ST.postType = n.type; renderChrome();
+  const T = NEWS_T[n.type];
+  const ph = n.photos;
+  setMain(`<div class="post">
+    <div class="row between"><a href="#/${n.type}" class="small">← ${T.many}</a>${canNews() ? `<a class="btn ghost sm" href="#/news-edit/${n.id}">✏️ Өзгерту</a>` : ''}</div>
+    <span class="chip ${n.type === 'announce' ? 'amber' : ''}" style="margin-top:12px">${T.ico} ${T.one}</span>
+    <h1 style="margin-top:10px">${esc(n.title)}</h1>
+    <p class="muted small">${ndate(n.date)}</p>
+    ${ph.length ? `<div class="gal g${Math.min(ph.length, 5)}">${ph.map((id, i) => `<button class="gi" data-i="${i}">${imgTag(id, i === 0 ? 1200 : 600)}</button>`).join('')}</div>` : ''}
+    <div class="ptext">${richText(n.body)}</div>
+    ${n.source || n.source_url ? `<p class="src small">Дереккөз: ${n.source_url ? `<a href="${esc(n.source_url)}" target="_blank" rel="noopener">${esc(n.source || n.source_url)}</a>` : esc(n.source)}</p>` : ''}
+  </div>`);
+  $$('.gal .gi').forEach((b) => { b.onclick = () => lightbox(ph, Number(b.dataset.i)); });
+};
+function lightbox(ph, i) {
+  const bg = document.createElement('div'); bg.className = 'lb';
+  const show = () => { bg.innerHTML = `<img src="${photoUrl(ph[i], 1600)}" data-alt="${photoAlt(ph[i], 1600)}" onerror="if(this.dataset.alt){this.src=this.dataset.alt;this.dataset.alt=''}" alt="">
+    ${ph.length > 1 ? `<button class="lbn p">‹</button><button class="lbn n">›</button><span class="lbc">${i + 1} / ${ph.length}</span>` : ''}<button class="lbx">✕</button>`; };
+  show(); document.body.appendChild(bg);
+  const close = () => { bg.remove(); document.removeEventListener('keydown', key); };
+  const go = (d) => { i = (i + d + ph.length) % ph.length; show(); };
+  const key = (e) => { if (e.key === 'Escape') close(); if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); };
+  document.addEventListener('keydown', key);
+  bg.onclick = (e) => { if (e.target.classList.contains('p')) go(-1); else if (e.target.classList.contains('n')) go(1); else if (e.target.tagName !== 'IMG') close(); };
+}
+// Фотоны телефонның өзінде кішірейту: ұзын жағы 1280px, JPEG, ~150–300 КБ
+async function compressPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Error('Суретті ашу мүмкін болмады: ' + file.name)); im.src = url; });
+    let w = img.naturalWidth, h = img.naturalHeight; const k = Math.min(1, 1280 / Math.max(w, h)); w = Math.round(w * k); h = Math.round(h * k);
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
+    let q = 0.82, out = cv.toDataURL('image/jpeg', q);
+    while (out.length > 420000 && q > 0.5) { q -= 0.1; out = cv.toDataURL('image/jpeg', q); }
+    return out;
+  } finally { URL.revokeObjectURL(url); }
+}
+PAGES['news-edit'] = async (arg) => {
+  if (!canNews()) { setMain('<div class="empty">Жаңалықты тек директор мен кәсіби бағдар беруші қоса алады</div>'); return; }
+  const isNew = arg.startsWith('new');
+  let n = { type: arg === 'new-announce' ? 'announce' : 'news', title: '', body: '', date: new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10), photos: [], source: '', source_url: '' };
+  if (!isNew) { setMain('<div class="loader">Жүктелуде…</div>'); n = await call('newsGet', { id: Number(arg) }); }
+  let keep = [...n.photos], add = [];
+  setMain(`<div class="post"><a href="${isNew ? '#/' + n.type : '#/post/' + n.id}" class="small">← Артқа</a>
+    <h1 style="margin-top:10px">${isNew ? 'Жаңа жазба' : 'Жазбаны өзгерту'}</h1>
+    <form class="form card" id="nf">
+      <div class="grid g2"><label class="f">Түрі<select name="type"><option value="news" ${n.type === 'news' ? 'selected' : ''}>📰 Жаңалық</option><option value="announce" ${n.type === 'announce' ? 'selected' : ''}>📢 Хабарландыру</option></select></label>
+      <label class="f">Күні<input type="date" name="date" value="${esc(n.date)}" required></label></div>
+      <label class="f">Тақырып<input name="title" maxlength="200" value="${esc(n.title)}" required></label>
+      <label class="f">Мәтін<textarea name="body" rows="12" maxlength="20000" required placeholder="Абзацтарды бос жолмен бөліңіз. Сілтемелер өздігінен басылатын болады.">${esc(n.body)}</textarea></label>
+      <div><div class="small muted" style="font-weight:600;margin-bottom:6px">Фото (ең көбі 5) — телефонда автоматты түрде кішірейтіледі</div>
+        <div class="phs" id="phs"></div>
+        <label class="btn ghost sm" id="addPh" style="margin-top:8px">📷 Фото қосу<input type="file" accept="image/*" multiple hidden id="phIn"></label></div>
+      <div class="grid g2"><label class="f">Дереккөз (міндетті емес)<input name="source" maxlength="200" value="${esc(n.source)}" placeholder="мыс.: Ұлттық тестілеу орталығы"></label>
+      <label class="f">Дереккөз сілтемесі<input name="source_url" maxlength="500" value="${esc(n.source_url)}" placeholder="https://..."></label></div>
+      <div class="row between"><div>${isNew ? '' : '<button type="button" class="btn danger" id="arch">Архивке жіберу</button>'}</div>
+        <button class="btn" type="submit" id="sv">Сақтау</button></div>
+    </form></div>`);
+  ST.dirty = true;
+  const drawPh = () => {
+    $('#phs').innerHTML = keep.map((id) => `<div class="ph">${imgTag(id, 300)}<button type="button" data-k="${esc(id)}">✕</button></div>`).join('')
+      + add.map((d, i) => `<div class="ph"><img src="${d}" alt=""><button type="button" data-a="${i}">✕</button></div>`).join('');
+    $('#addPh').classList.toggle('hidden', keep.length + add.length >= 5);
+    $$('#phs button').forEach((b) => { b.onclick = () => { if (b.dataset.k) keep = keep.filter((x) => x !== b.dataset.k); else add.splice(Number(b.dataset.a), 1); drawPh(); }; });
+  };
+  drawPh();
+  $('#phIn').onchange = async (e) => {
+    const files = [...e.target.files].slice(0, 5 - keep.length - add.length); e.target.value = '';
+    if (!files.length) return;
+    toast('Фото дайындалуда…');
+    for (const f of files) { try { add.push(await compressPhoto(f)); } catch (er) { toast(er.message, true); } drawPh(); }
+  };
+  $('#nf').onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target), btn = $('#sv'); btn.disabled = true; btn.textContent = add.length ? 'Фото жүктелуде…' : 'Сақталуда…';
+    try {
+      const r = await call('saveNews', { id: isNew ? null : n.id, type: fd.get('type'), title: fd.get('title'), body: fd.get('body'), date: fd.get('date'),
+        source: fd.get('source'), source_url: fd.get('source_url'), keep_photos: keep, new_photos: add });
+      newsCacheReset(); ST.dirty = false; toast('Сақталды'); location.hash = '#/post/' + r.id;
+    } catch (er) { toast(er.message, true); btn.disabled = false; btn.textContent = 'Сақтау'; }
+  };
+  const ar = $('#arch');
+  if (ar) ar.onclick = () => modal(`<h2>Архивке жіберу</h2><p>«${esc(n.title)}» сайттан алынады, бірақ өшпейді — деректер архивте сақталады.</p>
+    <div class="acts"><button class="btn ghost" data-close>Болдырмау</button><button class="btn danger" id="ok">Архивке жіберу</button></div>`, (m, close) => {
+    $('#ok', m).onclick = async () => { try { await call('archiveNews', { id: n.id }); newsCacheReset(); ST.dirty = false; close(); toast('Архивке жіберілді'); location.hash = '#/' + n.type; } catch (er) { toast(er.message, true); } };
+  });
+};
+function newsCacheReset() { ST.pub = null; LS.del('ubt_pub'); LS.del('ubt_nl_news'); LS.del('ubt_nl_announce'); }
 
 PAGES.login = async () => {
   if (ST.me && ST.B) { location.hash = '#/dash'; return; }
@@ -944,7 +1089,7 @@ async function render() {
   const h = (location.hash || '#/').slice(2);
   const [name, ...rest] = h.split('/');
   const arg = rest.join('/');
-  const publicPages = { '': 'home', kesteler: 'kesteler', login: 'login' };
+  const publicPages = { '': 'home', kesteler: 'kesteler', login: 'login', news: 'news', announce: 'announce', post: 'post' };
   let page = publicPages[name] !== undefined ? publicPages[name] : name;
   if (!publicPages.hasOwnProperty(name) && !(ST.me && ST.B)) { location.hash = '#/login'; return; }
   renderChrome();
