@@ -214,7 +214,17 @@ function chart(canvas, cfg) {
   ST.charts.push(new Chart(canvas, cfg));
 }
 const PALETTE = ['#043f4d', '#f2a93b', '#0b9b8a', '#e4572e', '#6c63ff', '#8c6d1f'];
-function setMain(html) { destroyCharts(); $('#main').innerHTML = html; window.scrollTo(0, 0); }
+function setMain(html) { destroyCharts(); $('#main').innerHTML = html; markBadges($('#main')); window.scrollTo(0, 0); }
+// Алтын белгі / үздік аттестат үміткерлерінің аты-жөнін барлық бетте ерекшелеу
+function markBadges(root) {
+  if (!IDX.stu) return;
+  $$('a[href^="#/student/"]', root).forEach((a) => {
+    const s = IDX.stu[Number(a.getAttribute('href').split('/')[2])];
+    if (!s || !s.badge) return;
+    a.classList.add(s.badge === 'altyn' ? 'nm-altyn' : 'nm-uzdik');
+    a.title = s.badge === 'altyn' ? 'Алтын белгіге үміткер' : 'Үздік аттестатқа үміткер';
+  });
+}
 function testSelect(id, tests, sel, extra) {
   return `<select id="${id}" ${extra || ''}>${tests.map((t) => `<option value="${t.id}" ${Number(sel) === t.id ? 'selected' : ''}>${esc(t.name)} · ${fdate(t.date)}${t.status === 'archived' ? ' (архив)' : ''}</option>`).join('')}</select>`;
 }
@@ -257,6 +267,7 @@ function renderChrome() {
     if (canEnter()) nav += L('#/enter', '✍️', 'Нәтиже енгізу');
     if (myTeachGroups().length) nav += L('#/mysubj', '📘', 'Менің пәндерім');
     nav += L('#/tests', '📋', 'Сынақтар') + L('#/analysis', '📊', 'Талдау') + L('#/teachers', '👩‍🏫', 'Пән мұғалімдері');
+    nav += L('#/badges', '🥇', 'Алтын белгі / ҮА');
     if (r !== 'subject_teacher') nav += L('#/career', '🎓', 'Кәсіби бағдар') + L('#/reports', '🖨️', 'Есептер');
     nav += `<div class="grp">Ақпарат</div>` + L('#/news', '📰', 'Жаңалықтар') + L('#/announce', '📢', 'Хабарландырулар');
     nav += `<div class="grp">Басқару</div>` + L('#/kesteler', '🗓️', 'Дайындық кестесі');
@@ -574,7 +585,7 @@ PAGES.class = async (id) => {
     const su = loginOf(s.id, 'student'), pu = loginOf(s.id, 'parent');
     return `<tr class="${s.no_ubt || s.status !== 'active' ? 'dim' : ''}"><td>${i + 1}</td><td class="nowrap"><a href="#/student/${s.id}">${esc(s.name)}</a></td>
     <td class="small">${esc(pairText(s))}</td><td class="num">${cc ? pill(cc.total, cc.max, cc.passed) : pill(null)}</td>
-    <td>${s.no_ubt ? '<span class="chip grey">ҰБТ-ға қатыспайды</span> ' : ''}${s.badge === 'altyn' ? '<span class="chip amber">Алтын белгі</span> ' : ''}${s.badge === 'uzdik' ? '<span class="chip">Үздік аттестат</span> ' : ''}${s.status === 'left' ? '<span class="chip red">архивте</span>' : ''}</td>
+    <td>${s.no_ubt ? '<span class="chip grey">ҰБТ-ға қатыспайды</span> ' : ''}${s.badge === 'altyn' ? '<span class="chip amber">Алтын белгі</span> ' : ''}${s.badge === 'uzdik' ? '<span class="chip red">Үздік аттестат</span> ' : ''}${s.status === 'left' ? '<span class="chip red">архивте</span>' : ''}</td>
     ${canLogins ? `<td class="small nowrap"><span title="Оқушы логині" class="${su ? 'good' : 'muted'}">👤 ${su ? '✓' : '—'}</span> &nbsp; <span title="Ата-ана логині" class="${pu ? 'good' : 'muted'}">👪 ${pu ? '✓' : '—'}</span></td>` : ''}
     ${edit ? `<td class="nowrap right"><button class="btn ghost sm" data-menu="${s.id}">Әрекеттер ▾</button></td>` : ''}</tr>`;
   }).join('') || `<tr><td colspan="7" class="muted">Оқушы жоқ</td></tr>`}
@@ -671,7 +682,7 @@ PAGES.student = async (id, asHome) => {
   const chosen = suit.filter((g) => specs.includes(g.code)), others = suit.filter((g) => !specs.includes(g.code)).sort((a, b) => sortRank(a) - sortRank(b));
   const goalGap = s.goal != null && lc ? s.goal - lc.total : null;
   setMain(`<div class="row between"><div><h1>${esc(s.name)}</h1><div class="row"><span class="chip">${esc(clsName(s.class_id))}</span><span class="chip grey">${esc(pairText(s))}</span>
-    ${s.no_ubt ? '<span class="chip grey">ҰБТ-ға қатыспайды</span>' : ''}${s.badge === 'altyn' ? '<span class="chip amber">Алтын белгіге үміткер</span>' : ''}${s.badge === 'uzdik' ? '<span class="chip">Үздік аттестатқа үміткер</span>' : ''}</div></div>
+    ${s.no_ubt ? '<span class="chip grey">ҰБТ-ға қатыспайды</span>' : ''}${s.badge === 'altyn' ? '<span class="chip amber">Алтын белгіге үміткер</span>' : ''}${s.badge === 'uzdik' ? '<span class="chip red">Үздік аттестатқа үміткер</span>' : ''}</div></div>
     ${!asHome && ST.B.classes.length && role() !== 'student' && role() !== 'parent' ? `<a class="btn ghost" href="#/class/${s.class_id}">← Сыныпқа</a>` : ''}</div>
   <div class="grid g4" style="margin-top:14px">
     <div class="stat"><b>${lc ? lc.total : '—'}<span class="small muted"> / ${lc ? lc.max : (s.creative ? 30 : 140)}</span></b><span>соңғы сынақ${lr ? ': ' + esc(lr.t.name) : ''}</span></div>
@@ -878,6 +889,51 @@ function teacherIndicators(t, classIds) {
     return { name: g.name, k: g.k, subject: SUBJ[g.k].name, classes: [...g.classes].map(clsName).join(', '), taught: rows.length, tested: vals.length, sum: vals.reduce((a, b) => a + b, 0), avg: avg(vals), low: vals.filter((v) => v < SUBJ[g.k].thr).length, ok: vals.filter((v) => v >= SUBJ[g.k].thr).length };
   }).filter((x) => x.taught > 0).sort((a, b) => kk(a.name, b.name) || kk(a.subject, b.subject));
 }
+// ---------- Алтын белгі / үздік аттестат үміткерлерінің мониторингі ----------
+PAGES.badges = async () => {
+  const tests = sortedTests().filter((t) => t.status !== 'archived');
+  const vis = new Set(visibleClasses().map((c) => c.id));
+  const cand = activeStudents().filter((s) => s.badge && vis.has(s.class_id));
+  const info = (s) => {
+    const seq = tests.map((t) => { const r = (IDX.res[t.id] || {})[s.id]; return { t, r, c: hasScores(r) ? calc(r) : null, absent: !!(r && r.absent) }; });
+    const done = seq.filter((x) => x.c);
+    const last = done[done.length - 1], prev = done[done.length - 2];
+    const totals = done.map((x) => x.c.total);
+    const flags = [];
+    if (last && !last.c.passed) flags.push({ c: 'red', t: 'соңғы сынақта шекті балдан өтпеді' });
+    if (last && last.c.fails.length) flags.push({ c: 'red', t: 'шекке жетпеген пән: ' + last.c.fails.map((f) => (SUBJ[f.k] || {}).short || (SUBJ[f.k] || {}).name || 'бейін').join(', ') });
+    if (last && prev && last.c.total < prev.c.total) flags.push({ c: 'yellow', t: `балы төмендеді (${prev.c.total} → ${last.c.total})` });
+    const miss = seq.filter((x) => !x.c).length;
+    if (miss) flags.push({ c: 'grey', t: `${miss} сынаққа қатыспаған` });
+    if (!done.length) flags.push({ c: 'grey', t: 'нәтиже жоқ' });
+    return { s, seq, last, prev, avg: avg(totals), best: totals.length ? Math.max(...totals) : null, flags };
+  };
+  const cell = (x) => x.c ? `<td class="num">${pill(x.c.total, x.c.max, x.c.passed)}</td>` : `<td class="num muted small">${x.absent ? 'қ/м' : '—'}</td>`;
+  const block = (badge, title, cls) => {
+    const list = cand.filter((s) => s.badge === badge).map(info).sort((a, b) => kk(clsName(a.s.class_id), clsName(b.s.class_id)) || kk(a.s.name, b.s.name));
+    const subjRow = (i) => { if (!i.last) return '<span class="muted">—</span>'; const r = i.last.r, c = i.last.c;
+      const parts = [['Қ/тар', r.h, 5], ['О/сау', r.r, 3]].concat(c.creative ? [] : [['М/сау', r.m, 3], [(SUBJ[r.p1] || {}).name || '1-бейін', r.s1, 5], [(SUBJ[r.p2] || {}).name || '2-бейін', r.s2, 5]]);
+      return parts.map(([n, v, thr]) => `<span class="${v != null && v < thr ? 'bad' : ''}">${esc(n)}: ${v ?? '—'}</span>`).join(' · '); };
+    return `<div class="card" style="margin-top:16px"><div class="row between"><h2><span class="${cls}">${title}</span></h2><span class="chip ${badge === 'altyn' ? 'amber' : 'red'}">${list.length} оқушы</span></div>
+    ${list.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Оқушы</th><th>Сынып</th>${tests.map((t, i) => `<th class="num" title="${esc(t.name)}">№${i + 1}</th>`).join('')}<th class="num">Орташа</th><th class="num">Ең жоғары</th><th>Назар аудару керек</th></tr></thead><tbody>
+    ${list.map((i) => `<tr><td><a href="#/student/${i.s.id}">${esc(i.s.name)}</a><div class="tiny muted">${esc(pairText(i.s))}</div></td><td class="nowrap">${esc(clsName(i.s.class_id))}</td>${i.seq.map(cell).join('')}<td class="num"><b>${fmt(i.avg)}</b></td><td class="num">${i.best ?? '—'}</td>
+      <td class="small">${i.flags.length ? i.flags.map((f) => `<span class="chip ${f.c}" style="margin:1px 0">${esc(f.t)}</span>`).join(' ') : '<span class="chip green">тұрақты</span>'}</td></tr>
+      <tr class="sub"><td colspan="${5 + tests.length}" class="tiny muted">Соңғы сынақ${i.last ? ` (${esc(i.last.t.name)})` : ''}: ${subjRow(i)}</td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="chart-box" style="margin-top:14px"><canvas id="ch_${badge}"></canvas></div>` : '<div class="empty">Үміткер белгіленбеген</div>'}</div>`;
+  };
+  setMain(`<h1>🥇 Алтын белгі және үздік аттестат</h1>
+  <p class="muted">Үміткерлердің әр сынақтағы жалпы балы (140 балдан; шығармашылықта — 30 балдан). Жасыл — шекті балдан өтті, қызыл — өтпеді, «қ/м» — қатыспады. Үміткерлерді кәсіби бағдар беруші «Кәсіби бағдар» бетінде белгілейді.</p>
+  ${block('altyn', 'Алтын белгіге үміткерлер', 'nm-altyn')}
+  ${block('uzdik', 'Үздік аттестатқа үміткерлер', 'nm-uzdik')}
+  <p class="tiny muted" style="margin-top:8px">${tests.map((t, i) => `№${i + 1} — ${esc(t.name)}`).join(' · ')}</p>`);
+  ['altyn', 'uzdik'].forEach((b) => {
+    const cv = $('#ch_' + b); if (!cv) return;
+    const list = cand.filter((s) => s.badge === b);
+    chart(cv, { type: 'line', data: { labels: tests.map((t, i) => '№' + (i + 1)), datasets: list.map((s, k) => ({ label: s.name, data: tests.map((t) => { const r = (IDX.res[t.id] || {})[s.id]; return hasScores(r) ? calc(r).total : null; }), borderColor: PALETTE[k % PALETTE.length], backgroundColor: PALETTE[k % PALETTE.length], spanGaps: true, tension: 0.25 })) },
+      options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } } }, scales: { y: { min: 0, max: 140 } } } });
+  });
+};
 // ---------- Менің пәндерім (пән мұғаліміне) ----------
 function myTeachGroups() {
   if (!ST.me) return [];

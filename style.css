@@ -212,6 +212,14 @@ label.f > textarea { color: var(--ink); font-weight: 400; }
   .st3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .st3 .stat { padding: 10px; } .st3 .stat b { font-size: 18px; } .st3 .stat span { font-size: 11.5px; display: block; line-height: 1.3; }
 }
 
+/* Алтын белгі / үздік аттестат үміткерлері */
+a.nm-altyn, .nm-altyn { color: #a15c00; font-weight: 700; background: #fff1cc; padding: 0 5px; border-radius: 6px; text-decoration-color: #e0a800; }
+a.nm-altyn::before, .nm-altyn::before { content: '🥇 '; }
+a.nm-uzdik, .nm-uzdik { color: #b42323; font-weight: 700; background: #fdeaea; padding: 0 5px; border-radius: 6px; text-decoration-color: #e57373; }
+a.nm-uzdik::before, .nm-uzdik::before { content: '🏅 '; }
+table.t tr.sub td { padding-top: 0; border-top: 0; }
+.chip.grey { background: #eef1f2; }
+
 @media print {
   .top, .side, .no-print, .btn { display: none !important; }
   .wrap { display: block; } main { padding: 0; }
