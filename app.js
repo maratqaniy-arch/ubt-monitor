@@ -857,13 +857,22 @@ function teacherIndicators(t, classIds) {
     keys.forEach((k) => { const g = (groups[x.name + '|' + k] = groups[x.name + '|' + k] || { name: x.name, k, classes: new Set() }); g.classes.add(x.class_id); });
   });
   return Object.values(groups).map((g) => {
-    const rows = testRows(t.id, [...g.classes]);
+    // Мұғалім тек өз пәнін тапсыратын оқушыларға жауап береді:
+    // міндетті пәндер — барлығы (мат. сауаттылық — шығармашылықтан басқасы), бейіндік пән — сол пәнді таңдағандар ғана
+    const mine = (x) => {
+      const r = x.r, creative = r ? !!r.creative : !!x.s.creative;
+      if (SUBJ[g.k].mand) return !(g.k === 'M' && creative);
+      if (creative) return false;
+      const p = r ? [r.p1, r.p2] : [x.s.p1, x.s.p2];
+      return p.includes(g.k);
+    };
+    const rows = testRows(t.id, [...g.classes]).filter(mine);
     const vals = [];
     rows.forEach((x) => { if (!x.r) return; const r = x.r;
-      if (SUBJ[g.k].mand) { if (g.k === 'M' && r.creative) return; const v = r[{ H: 'h', R: 'r', M: 'm' }[g.k]]; if (v != null) vals.push(v); }
-      else if (!r.creative) { if (r.p1 === g.k && r.s1 != null) vals.push(r.s1); if (r.p2 === g.k && r.s2 != null) vals.push(r.s2); } });
+      if (SUBJ[g.k].mand) { const v = r[{ H: 'h', R: 'r', M: 'm' }[g.k]]; if (v != null) vals.push(v); }
+      else { if (r.p1 === g.k && r.s1 != null) vals.push(r.s1); if (r.p2 === g.k && r.s2 != null) vals.push(r.s2); } });
     return { name: g.name, k: g.k, subject: SUBJ[g.k].name, classes: [...g.classes].map(clsName).join(', '), taught: rows.length, tested: vals.length, sum: vals.reduce((a, b) => a + b, 0), avg: avg(vals), low: vals.filter((v) => v < SUBJ[g.k].thr).length, ok: vals.filter((v) => v >= SUBJ[g.k].thr).length };
-  }).sort((a, b) => kk(a.name, b.name) || kk(a.subject, b.subject));
+  }).filter((x) => x.taught > 0).sort((a, b) => kk(a.name, b.name) || kk(a.subject, b.subject));
 }
 PAGES.teachers = async (arg) => {
   const classes = visibleClasses(); const cids = classes.map((c) => c.id);
@@ -872,8 +881,8 @@ PAGES.teachers = async (arg) => {
   const users = ST.B.users || [];
   const canLogin = !isRO() && ['director', 'specialist', 'class_teacher'].includes(role());
   setMain(`<h1>👩‍🏫 Пән мұғалімдері</h1>
-  ${t ? `<div class="card"><div class="row between"><h3>Көрсеткіштер: шекке жеткен / жетпеген</h3>${testSelect('tSel', tests, t.id)}</div>
-  <div class="tbl-wrap"><table class="t"><thead><tr><th>Мұғалім</th><th>ҰБТ пәні</th><th>Сыныптары</th><th class="num">Оқытатын о/с</th><th class="num">Тапсырды</th><th class="num">Орташа</th><th class="num">Шекке жетті</th><th class="num">Жетпеді</th></tr></thead><tbody>
+  ${t ? `<div class="card"><div class="row between"><div><h3>Көрсеткіштер: шекке жеткен / жетпеген</h3><p class="small muted" style="margin:-6px 0 0">Әр мұғалімге тек өз пәнін тапсыратын оқушылары есептеледі: бейіндік пәнде — сол пәнді таңдағандар ғана.</p></div>${testSelect('tSel', tests, t.id)}</div>
+  <div class="tbl-wrap"><table class="t"><thead><tr><th>Мұғалім</th><th>ҰБТ пәні</th><th>Сыныптары</th><th class="num" title="Осы пәнді тапсыратын оқушылар (бейіндік пәнде — сол пәнді таңдағандар)">Оқушы саны</th><th class="num">Тапсырды</th><th class="num">Орташа</th><th class="num">Шекке жетті</th><th class="num">Жетпеді</th></tr></thead><tbody>
   ${ind.map((x) => `<tr><td>${esc(x.name)}</td><td>${esc(x.subject)}</td><td class="small">${esc(x.classes)}</td><td class="num">${x.taught}</td><td class="num">${x.tested}</td><td class="num">${fmt(x.avg)} <span class="tiny muted">/${SUBJ[x.k].max}</span></td><td class="num good">${x.ok}</td><td class="num ${x.low ? 'bad' : ''}">${x.low}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">Дерек жоқ</td></tr>'}
   </tbody></table></div></div>` : ''}
   ${classes.map((c) => { const list = (ST.B.teachers || []).filter((x) => x.class_id === c.id && x.active !== 0).sort((a, b) => kk(a.subject, b.subject)); const ed = canEditClass(c.id);
