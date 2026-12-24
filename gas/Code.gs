@@ -44,6 +44,7 @@ const SCHEMA = {
   teachers: { cols: ['id', 'class_id', 'subject', 'name', 'active'], num: ['id', 'class_id', 'active'] },
   schedule: { cols: ['id', 'class_id', 'days', 'time', 'subject', 'teachers', 'room', 'sort'], num: ['id', 'class_id', 'sort'] },
   log: { cols: ['id', 'at', 'user_id', 'user_name', 'action', 'details'], num: ['id', 'user_id'] },
+  tgroups: { cols: ['id', 'teacher_id', 'student_id', 'updated_at'], num: ['id', 'teacher_id', 'student_id'] },
   news: { cols: ['id', 'type', 'title', 'body', 'date', 'photos', 'source', 'source_url', 'active', 'created_at', 'created_by', 'updated_at'], num: ['id', 'active', 'created_by'] },
 };
 
@@ -377,6 +378,8 @@ ACTIONS.bootstrap = function (d) {
   const sids = new Set(students.map((s) => s.id));
   const out = { ...base, students, results: S.results.filter((r) => sids.has(r.student_id) && testIds.has(r.test_id)),
     teachers: S.teachers.filter((t) => ids.has(t.class_id)) };
+  const tids = new Set(out.teachers.map((t) => t.id));
+  out.tgroups = S.tgroups.filter((g) => tids.has(g.teacher_id) && sids.has(g.student_id)).map((g) => ({ teacher_id: g.teacher_id, student_id: g.student_id }));
   // Логиндер (құпиясөзсіз)
   if (ME.role === 'director') out.users = S.users.map(publicUser_);
   else if (ME.role === 'specialist') out.users = S.users.filter((u) => ['student', 'parent', 'subject_teacher'].includes(u.role)).map(publicUser_);
@@ -508,6 +511,26 @@ ACTIONS.saveTeacher = function (d) {
   const t = put_('teachers', { ...(old || {}), id: old ? old.id : null, class_id: classId, name, subject, active: d.active === 0 ? 0 : 1 });
   log_(old ? (t.active ? 'Пән мұғалімі өзгертілді' : 'Пән мұғалімі архивке') : 'Пән мұғалімі қосылды', `${(cls_(classId) || {}).name}: ${subject} — ${name}`);
   return t;
+};
+// Бір сыныпта бір пәнді екі (не одан көп) мұғалім жүргізсе — оқушыларды мұғалімдерге (топтарға) бөлу
+ACTIONS.saveGroups = function (d) {
+  need_('director', 'specialist', 'class_teacher');
+  const classId = Number(d.class_id); needClass_(classId);
+  const subject = str_(d.subject, 60);
+  const teachers = S.teachers.filter((t) => t.class_id === classId && t.subject === subject && t.active !== 0);
+  if (teachers.length < 2) fail(400, 'Бұл пәннен сыныпта бір ғана мұғалім бар');
+  const tIds = new Set(teachers.map((t) => t.id));
+  const assign = Array.isArray(d.assign) ? d.assign : [];
+  let n = 0;
+  assign.forEach((a) => {
+    const sid = Number(a.student_id), st = stu_(sid);
+    if (!st || st.class_id !== classId) return;
+    S.tgroups = S.tgroups.filter((g) => !(g.student_id === sid && tIds.has(g.teacher_id))); DIRTY.tgroups = true;
+    const tid = Number(a.teacher_id);
+    if (tIds.has(tid)) { put_('tgroups', { id: null, teacher_id: tid, student_id: sid, updated_at: now() }); n++; }
+  });
+  log_('Пән бойынша топқа бөлінді', `${(cls_(classId) || {}).name}: ${subject} — ${n} оқушы`);
+  return { saved: n };
 };
 ACTIONS.saveSchedule = function (d) {
   need_('director', 'specialist', 'class_teacher');
