@@ -45,6 +45,8 @@ const SCHEMA = {
   schedule: { cols: ['id', 'class_id', 'days', 'time', 'subject', 'teachers', 'room', 'sort'], num: ['id', 'class_id', 'sort'] },
   log: { cols: ['id', 'at', 'user_id', 'user_name', 'action', 'details'], num: ['id', 'user_id'] },
   tgroups: { cols: ['id', 'teacher_id', 'student_id', 'updated_at'], num: ['id', 'teacher_id', 'student_id'] },
+  attend: { cols: ['id', 'date', 'k', 'class_id', 'student_id', 'present', 'teacher', 'at'], num: ['id', 'class_id', 'student_id', 'present'] },
+  plans: { cols: ['id', 'teacher', 'subject', 'title', 'period', 'files', 'mime', 'active', 'created_at', 'created_by'], num: ['id', 'active', 'created_by'] },
   news: { cols: ['id', 'type', 'title', 'body', 'date', 'photos', 'source', 'source_url', 'active', 'created_at', 'created_by', 'updated_at'], num: ['id', 'active', 'created_by'] },
 };
 
@@ -371,7 +373,8 @@ ACTIONS.bootstrap = function (d) {
     const s = stu_(ME.student_id);
     if (!s) return { ...base, students: [], results: [] };
     return { ...base, schedule: S.schedule.filter((x) => x.class_id === s.class_id), students: [s],
-      results: S.results.filter((r) => r.student_id === s.id && testIds.has(r.test_id)) };
+      results: S.results.filter((r) => r.student_id === s.id && testIds.has(r.test_id)),
+      attend: S.attend.filter((a) => a.student_id === s.id).map(attendOut_), plans: plansOut_() };
   }
   const ids = new Set(visibleClassIds_());
   const students = S.students.filter((s) => inYear(s) && (ids.has(s.class_id) || s.class_id == null && SEE_ALL.includes(ME.role)));
@@ -379,6 +382,8 @@ ACTIONS.bootstrap = function (d) {
   const out = { ...base, students, results: S.results.filter((r) => sids.has(r.student_id) && testIds.has(r.test_id)),
     teachers: S.teachers.filter((t) => ids.has(t.class_id)) };
   const tids = new Set(out.teachers.map((t) => t.id));
+  out.attend = S.attend.filter((a) => sids.has(a.student_id)).map(attendOut_);
+  out.plans = plansOut_();
   out.tgroups = S.tgroups.filter((g) => tids.has(g.teacher_id) && sids.has(g.student_id)).map((g) => ({ teacher_id: g.teacher_id, student_id: g.student_id }));
   // Логиндер (құпиясөзсіз)
   if (ME.role === 'director') out.users = S.users.map(publicUser_);
@@ -512,25 +517,121 @@ ACTIONS.saveTeacher = function (d) {
   log_(old ? (t.active ? 'Пән мұғалімі өзгертілді' : 'Пән мұғалімі архивке') : 'Пән мұғалімі қосылды', `${(cls_(classId) || {}).name}: ${subject} — ${name}`);
   return t;
 };
-// Бір сыныпта бір пәнді екі (не одан көп) мұғалім жүргізсе — оқушыларды мұғалімдерге (топтарға) бөлу
-ACTIONS.saveGroups = function (d) {
-  need_('director', 'specialist', 'class_teacher');
-  const classId = Number(d.class_id); needClass_(classId);
-  const subject = str_(d.subject, 60);
-  const teachers = S.teachers.filter((t) => t.class_id === classId && t.subject === subject && t.active !== 0);
-  if (teachers.length < 2) fail(400, 'Бұл пәннен сыныпта бір ғана мұғалім бар');
-  const tIds = new Set(teachers.map((t) => t.id));
-  const assign = Array.isArray(d.assign) ? d.assign : [];
+// Бір сыныпта бір пәнді екі (не одан көп) мұғалім жүргізсе — пән мұғалімі өз оқушыларын өзі қабылдайды.
+// Бір оқушы бір пәннен тек бір мұғалімнің тобында болады.
+ACTIONS.myGroup = function (d) {
+  if (!STAFF.includes(ME.role)) fail(403, 'Рұқсат жоқ');
+  const t = S.teachers.find((x) => x.id === Number(d.teacher_id) && x.active !== 0);
+  if (!t || t.name !== ME.name) fail(403, 'Бұл сіздің пәніңіз емес');
+  const peers = S.teachers.filter((x) => x.class_id === t.class_id && x.subject === t.subject && x.active !== 0);
+  if (new Set(peers.map((x) => x.name)).size < 2) fail(400, 'Бұл пәнді сыныпта жалғыз өзіңіз жүргізесіз — оқушылар өздігінен сізде');
+  const st = stu_(Number(d.student_id));
+  if (!st || st.class_id !== t.class_id) fail(400, 'Оқушы бұл сыныпта емес');
+  const peerIds = new Set(peers.map((x) => x.id));
+  const cur = S.tgroups.find((g) => g.student_id === st.id && peerIds.has(g.teacher_id));
+  if (d.accept) {
+    if (cur && cur.teacher_id !== t.id) {
+      const other = peers.find((x) => x.id === cur.teacher_id);
+      fail(400, `${st.name} — ${other ? other.name : 'басқа мұғалімнің'} тобында`);
+    }
+    if (!cur) put_('tgroups', { id: null, teacher_id: t.id, student_id: st.id, updated_at: now() });
+    log_('Оқушы топқа қабылданды', `${(cls_(t.class_id) || {}).name}, ${t.subject}: ${st.name} → ${t.name}`);
+  } else {
+    if (cur && cur.teacher_id === t.id) { S.tgroups = S.tgroups.filter((g) => g !== cur); DIRTY.tgroups = true; }
+    log_('Оқушы топтан шығарылды', `${(cls_(t.class_id) || {}).name}, ${t.subject}: ${st.name} ← ${t.name}`);
+  }
+  return true;
+};
+
+// --- Дайындық сабағына қатысу (пән мұғалімі белгілейді, ата-ана көреді) ---
+const SCHOOL_SUBJ_ = {
+  'Қазақ тілі': ['R', 'KT', 'KA'], 'Қазақ тілі мен әдебиеті': ['R', 'KT', 'KA'], 'Алгебра': ['M', 'MAT'], 'Математика': ['M', 'MAT'],
+  'Қазақстан тарихы': ['H', 'DT'], 'Тарих': ['H', 'DT'], 'Дүниежүзі тарихы': ['DT'], 'Құқық': ['KN'], 'Құқық негіздері': ['KN'],
+  'Шетел тілі': ['SHT'], 'Ағылшын тілі': ['SHT'], 'Информатика': ['INF'], 'Физика': ['FIZ'], 'Химия': ['HIM'], 'Биология': ['BIO'],
+  'География': ['GEO'], 'Орыс тілі': ['RT', 'RA'], 'Орыс тілі мен әдебиеті': ['RT', 'RA'], 'Оқу сауаттылығы': ['R'], 'Математикалық сауаттылық': ['M'],
+};
+const attendOut_ = (a) => ({ date: a.date, k: a.k, student_id: a.student_id, present: a.present, teacher: a.teacher });
+function myRowsFor_(classId, k) {
+  return S.teachers.filter((t) => t.active !== 0 && t.name === ME.name && t.class_id === classId && (SCHOOL_SUBJ_[t.subject] || []).includes(k));
+}
+ACTIONS.saveAttend = function (d) {
+  if (!STAFF.includes(ME.role)) fail(403, 'Рұқсат жоқ');
+  const k = String(d.k || '');
+  if (!SUBJECTS[k]) fail(400, 'Пән қате');
+  const date = String(d.date || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) fail(400, 'Күнді таңдаңыз');
+  if (date > now().slice(0, 10)) fail(400, 'Келер күнге белгі қоюға болмайды');
+  const marks = Array.isArray(d.marks) ? d.marks : [];
+  if (!marks.length) fail(400, 'Оқушы жоқ');
   let n = 0;
-  assign.forEach((a) => {
-    const sid = Number(a.student_id), st = stu_(sid);
-    if (!st || st.class_id !== classId) return;
-    S.tgroups = S.tgroups.filter((g) => !(g.student_id === sid && tIds.has(g.teacher_id))); DIRTY.tgroups = true;
-    const tid = Number(a.teacher_id);
-    if (tIds.has(tid)) { put_('tgroups', { id: null, teacher_id: tid, student_id: sid, updated_at: now() }); n++; }
+  marks.forEach((m) => {
+    const st = stu_(Number(m.student_id));
+    if (!st) fail(400, 'Оқушы табылмады');
+    const mine = myRowsFor_(st.class_id, k);
+    if (!mine.length) fail(403, `${st.name}: бұл сыныпқа ${SUBJECTS[k].name} пәнін сіз жүргізбейсіз`);
+    const peers = S.teachers.filter((t) => t.active !== 0 && t.class_id === st.class_id && (SCHOOL_SUBJ_[t.subject] || []).includes(k));
+    if (new Set(peers.map((t) => t.name)).size > 1) {
+      const ids = new Set(peers.map((t) => t.id));
+      const g = S.tgroups.find((x) => x.student_id === st.id && ids.has(x.teacher_id));
+      if (!g || !mine.some((t) => t.id === g.teacher_id)) fail(403, `${st.name} сіздің тобыңызда емес`);
+    }
+    const old = S.attend.find((a) => a.date === date && a.k === k && a.student_id === st.id);
+    const present = m.present ? 1 : 0;
+    if (old && old.present === present) return;
+    put_('attend', { ...(old || {}), id: old ? old.id : null, date, k, class_id: st.class_id, student_id: st.id, present, teacher: ME.name, at: now() });
+    n++;
   });
-  log_('Пән бойынша топқа бөлінді', `${(cls_(classId) || {}).name}: ${subject} — ${n} оқушы`);
-  return { saved: n };
+  log_('Дайындыққа қатысу белгіленді', `${SUBJECTS[k].name}, ${date}: ${marks.filter((m) => m.present).length}/${marks.length} келді`);
+  return { changed: n };
+};
+
+// --- Мұғалімдердің дайындық жоспарлары (сурет не PDF, бәрі көреді) ---
+const PLAN_PERIODS = { year: 'Жылдық', quarter: 'Тоқсандық', month: 'Айлық', week: 'Апталық' };
+function plansOut_() {
+  return S.plans.filter((p) => p.active !== 0).map((p) => ({ id: p.id, teacher: p.teacher, subject: p.subject, title: p.title, period: p.period,
+    files: String(p.files || '').split(',').filter(Boolean), mime: p.mime, created_at: p.created_at }))
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+}
+function plansFolder_() {
+  const id = setting_('plans_folder', '');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { /* жаңасын ашамыз */ } }
+  const f = DriveApp.createFolder('ҰБТ MONITOR — дайындық жоспарлары');
+  put_('settings', { key: 'plans_folder', value: f.getId() });
+  return f;
+}
+ACTIONS.savePlan = function (d) {
+  if (!STAFF.includes(ME.role)) fail(403, 'Рұқсат жоқ');
+  const subject = str_(d.subject, 80), title = str_(d.title, 200);
+  if (!subject) fail(400, 'Пәнді таңдаңыз');
+  if (!title) fail(400, 'Атауын жазыңыз');
+  const period = PLAN_PERIODS[d.period] ? d.period : 'year';
+  const files = Array.isArray(d.files) ? d.files : [];
+  if (!files.length) fail(400, 'Файлды таңдаңыз (сурет не PDF)');
+  if (files.length > 10) fail(400, 'Ең көбі 10 сурет');
+  const parsed = files.map((x) => /^data:(image\/(?:jpeg|png|webp)|application\/pdf);base64,([A-Za-z0-9+/=]+)$/.exec(String(x || '')));
+  if (parsed.some((m) => !m)) fail(400, 'Тек сурет (JPEG/PNG) не PDF жүктеуге болады');
+  const isPdf = parsed.some((m) => m[1] === 'application/pdf');
+  if (isPdf && parsed.length > 1) fail(400, 'PDF-ті жеке, бір файл етіп жүктеңіз');
+  if (parsed.reduce((a, m) => a + m[2].length, 0) > 14000000) fail(400, 'Файл тым үлкен (ең көбі 10 МБ)');
+  const folder = plansFolder_();
+  const stamp = now().replace(/\D/g, '');
+  const ids = parsed.map((m, i) => {
+    const ext = m[1] === 'application/pdf' ? 'pdf' : m[1] === 'image/png' ? 'png' : 'jpg';
+    const file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], `plan_${stamp}_${i}.${ext}`));
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    return file.getId();
+  });
+  const p = put_('plans', { id: null, teacher: ME.name, subject, title, period, files: ids.join(','), mime: isPdf ? 'pdf' : 'image', active: 1, created_at: now(), created_by: ME.id });
+  log_('Дайындық жоспары жүктелді', `${subject}: ${title}`);
+  return p.id;
+};
+ACTIONS.archivePlan = function (d) {
+  const p = S.plans.find((x) => x.id === Number(d.id) && x.active !== 0);
+  if (!p) fail(404, 'Жоспар табылмады');
+  if (!(p.teacher === ME.name || ['director', 'specialist'].includes(ME.role))) fail(403, 'Тек өз жоспарыңызды өшіре аласыз');
+  put_('plans', { ...p, active: 0 });
+  log_('Дайындық жоспары архивке жіберілді', `${p.subject}: ${p.title}`);
+  return true;
 };
 ACTIONS.saveSchedule = function (d) {
   need_('director', 'specialist', 'class_teacher');
