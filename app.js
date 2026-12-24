@@ -259,7 +259,7 @@ function renderChrome() {
   let nav = '';
   if (r === 'student' || r === 'parent') {
     const s = ST.B.students[0];
-    nav = L('#/dash', '🏠', r === 'parent' ? 'Баламның нәтижесі' : 'Менің нәтижелерім') + (s ? L('#/student/' + s.id, '🎯', 'Мақсат және мамандық') : '') + L('#/kesteler', '🗓️', 'Дайындық кестесі')
+    nav = L('#/dash', '🏠', r === 'parent' ? 'Баламның нәтижесі' : 'Менің нәтижелерім') + (s ? L('#/student/' + s.id, '🎯', 'Мақсат және мамандық') : '') + L('#/kesteler', '🗓️', 'Дайындық кестесі') + L('#/plans', '📑', 'Дайындық жоспарлары')
       + L('#/news', '📰', 'Жаңалықтар') + L('#/announce', '📢', 'Хабарландырулар');
   } else {
     nav = L('#/dash', '🏠', 'Басты бет');
@@ -270,7 +270,7 @@ function renderChrome() {
     nav += L('#/badges', '🥇', 'Алтын белгі / ҮА');
     if (r !== 'subject_teacher') nav += L('#/career', '🎓', 'Кәсіби бағдар') + L('#/reports', '🖨️', 'Есептер');
     nav += `<div class="grp">Ақпарат</div>` + L('#/news', '📰', 'Жаңалықтар') + L('#/announce', '📢', 'Хабарландырулар');
-    nav += `<div class="grp">Басқару</div>` + L('#/kesteler', '🗓️', 'Дайындық кестесі');
+    nav += `<div class="grp">Басқару</div>` + L('#/kesteler', '🗓️', 'Дайындық кестесі') + L('#/plans', '📑', 'Дайындық жоспарлары');
     if (['director', 'specialist', 'class_teacher'].includes(r)) nav += L('#/users', '🔐', r === 'director' ? 'Пайдаланушылар' : 'Логиндер');
     if (r === 'director') nav += L('#/log', '🧾', 'Өзгерістер журналы') + L('#/year', '📦', 'Оқу жылы және архив');
   }
@@ -661,6 +661,19 @@ function studentModal(s, classId) {
 }
 
 // --- Оқушы профилі ---
+function studentAttendCard(s) {
+  const rows = (ST.B.attend || []).filter((a) => a.student_id === s.id);
+  if (!rows.length) return '';
+  const by = {}; rows.forEach((a) => { (by[a.k] = by[a.k] || []).push(a); });
+  return `<div class="card" style="margin-top:16px"><h3>🗓 Дайындық сабақтарына қатысу</h3>
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>Пән</th><th>Мұғалім</th><th class="num">Келді</th><th class="num">Қатысуы</th><th>Соңғы сабақтар</th></tr></thead><tbody>
+    ${Object.entries(by).sort((a, b) => kk(SUBJ[a[0]].name, SUBJ[b[0]].name)).map(([k, list]) => { list.sort((a, b) => (a.date < b.date ? 1 : -1));
+      const n = list.filter((a) => a.present).length, p = Math.round(n * 100 / list.length);
+      return `<tr><td>${esc(SUBJ[k].name)}</td><td class="small">${esc([...new Set(list.map((a) => a.teacher))].join(', '))}</td><td class="num">${n} / ${list.length}</td>
+        <td class="num"><b class="${p < 50 ? 'bad' : p >= 80 ? 'good' : ''}">${p}%</b></td>
+        <td class="small">${list.slice(0, 8).map((a) => `<span class="chip ${a.present ? '' : 'red'}" title="${a.present ? 'келді' : 'келмеді'}">${fdate(a.date).slice(0, 5)} ${a.present ? '✓' : '✗'}</span>`).join(' ')}</td></tr>`; }).join('')}
+    </tbody></table></div></div>`;
+}
 PAGES.student = async (id, asHome) => {
   const s = IDX.stu[id]; if (!s) return setMain('<div class="empty">Оқушы табылмады</div>');
   const G = await loadGrant();
@@ -682,7 +695,7 @@ PAGES.student = async (id, asHome) => {
   const chosen = suit.filter((g) => specs.includes(g.code)), others = suit.filter((g) => !specs.includes(g.code)).sort((a, b) => sortRank(a) - sortRank(b));
   const goalGap = s.goal != null && lc ? s.goal - lc.total : null;
   setMain(`<div class="row between"><div><h1>${esc(s.name)}</h1><div class="row"><span class="chip">${esc(clsName(s.class_id))}</span><span class="chip grey">${esc(pairText(s))}</span>
-    ${s.no_ubt ? '<span class="chip grey">ҰБТ-ға қатыспайды</span>' : ''}${s.badge === 'altyn' ? '<span class="chip amber">Алтын белгіге үміткер</span>' : ''}${s.badge === 'uzdik' ? '<span class="chip red">Үздік аттестатқа үміткер</span>' : ''}</div></div>
+    ${s.no_ubt ? '<span class="chip grey">ҰБТ-ға қатыспайды</span>' : ''}${s.badge === 'altyn' ? '<span class="chip amber">Алтын белгіге үміткер</span>' : ''}${s.badge === 'uzdik' ? '<span class="chip red">Үздік аттестатқа үміткер</span>' : ''}${(() => { const ci = chronicInfo(s); return ci.chronic ? ` <span class="chip red" title="Кемінде 2 сынақта шекті балға жетпеген">⚠ Ұдайы шекке жетпейді: ${ci.failed.length} / ${ci.done} сынақта</span>` : ''; })()}</div></div>
     ${!asHome && ST.B.classes.length && role() !== 'student' && role() !== 'parent' ? `<a class="btn ghost" href="#/class/${s.class_id}">← Сыныпқа</a>` : ''}</div>
   <div class="grid g4" style="margin-top:14px">
     <div class="stat"><b>${lc ? lc.total : '—'}<span class="small muted"> / ${lc ? lc.max : (s.creative ? 30 : 140)}</span></b><span>соңғы сынақ${lr ? ': ' + esc(lr.t.name) : ''}</span></div>
@@ -697,6 +710,7 @@ PAGES.student = async (id, asHome) => {
       return `<tr><td>${esc(t.name)}<div class="tiny muted">${fdate(t.date)}</div></td>${bad('h', r.h, 5)}${bad('r', r.r, 3)}${c.creative ? '<td class="num muted">—</td><td colspan="2" class="small muted">шығармашылық</td>' : `${bad('m', r.m, 3)}<td class="small">${SUBJ[r.p1] ? SUBJ[r.p1].name : '—'}: <b class="${r.s1 < 5 ? 'bad' : ''}">${r.s1 ?? '—'}</b></td><td class="small">${SUBJ[r.p2] ? SUBJ[r.p2].name : '—'}: <b class="${r.s2 < 5 ? 'bad' : ''}">${r.s2 ?? '—'}</b></td>`}<td class="num">${pill(c.total, c.max, c.passed)}</td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">Нәтиже әлі жоқ</td></tr>'}
     </tbody></table></div></div>
   </div>
+  ${studentAttendCard(s)}
   <div class="card" style="margin-top:16px">
     <div class="row between"><h2>🎓 Мамандықтар және грант мүмкіндігі</h2>${me ? '<button class="btn" id="savePlan">Мақсатты сақтау</button>' : ''}</div>
     ${me ? `<div class="row" style="margin-bottom:12px"><label class="f">Менің мақсатым (балл)<input type="number" id="goal" min="0" max="${s.creative ? 130 : 140}" value="${s.goal ?? ''}" style="width:120px"></label><span class="small muted">Төмендегі тізімнен 3 мамандыққа дейін белгілеңіз.</span></div>` : ''}
@@ -821,18 +835,28 @@ PAGES.analysis = async (arg) => {
   const [ta, ca] = String(arg || '').split('/');
   const t = IDX.test[ta] || latestTestWithResults(cidsAll);
   const cids = ca ? [Number(ca)] : cidsAll;
-  const rows = testRows(t.id, cids), sm = summary(rows), tested = rows.filter((x) => x.r);
+  const mode = ST.anaMode || 'all';
+  const isCre = (x) => (x.r ? !!x.r.creative : !!x.s.creative);
+  const modeOk = (x) => mode === 'all' || (mode === 'cre' ? isCre(x) : !isCre(x));
+  const rows = testRows(t.id, cids).filter(modeOk), sm = summary(rows), tested = rows.filter((x) => x.r);
+  const allTests = tests.filter((x) => x.status !== 'archived');
+  const chron = activeStudents().filter((s) => !s.no_ubt && cids.includes(s.class_id)).map((s) => ({ s, ci: chronicInfo(s) }))
+    .filter((x) => x.ci.chronic && (mode === 'all' || (mode === 'cre' ? !!(x.ci.last && x.ci.last.r.creative) : !(x.ci.last && x.ci.last.r.creative))))
+    .sort((a, b) => b.ci.failed.length - a.ci.failed.length || kk(a.s.name, b.s.name));
   const prevT = tests[tests.indexOf(t) - 1];
   const subjStats = ['H', 'R', 'M', ...PROFILE].map((k) => {
     const vals = [];
     tested.forEach((x) => { const r = x.r; if (SUBJ[k].mand) { if (k === 'M' && r.creative) return; const v = r[{ H: 'h', R: 'r', M: 'm' }[k]]; vals.push(v || 0); } else { if (r.creative) return; if (r.p1 === k) vals.push(r.s1 || 0); if (r.p2 === k) vals.push(r.s2 || 0); } });
     return { k, n: vals.length, avg: avg(vals), low: vals.filter((v) => v < SUBJ[k].thr).length, pct: avg(vals) != null ? pct(avg(vals), SUBJ[k].max) : null };
   }).filter((x) => x.n);
-  const buckets = [[0, 49, 'r'], [50, 69, 'y'], [70, 89, 'g'], [90, 109, 'g'], [110, 140, 'g']].map(([a, b]) => ({ l: `${a}–${b}`, n: tested.filter((x) => !x.c.creative && x.c.total >= a && x.c.total <= b).length }));
+  const buckets = (mode === 'cre' ? [[0, 9], [10, 14], [15, 19], [20, 24], [25, 30]] : [[0, 49], [50, 69], [70, 89], [90, 109], [110, 140]])
+    .map(([a, b]) => ({ l: `${a}–${b}`, n: tested.filter((x) => (mode === 'cre' ? x.c.creative : !x.c.creative) && x.c.total >= a && x.c.total <= b).length }));
   const fails = tested.filter((x) => !x.c.passed).sort((a, b) => a.c.total - b.c.total);
   const prog = prevT ? tested.map((x) => { const p = (IDX.res[prevT.id] || {})[x.s.id]; return hasScores(p) && !!p.creative === !!x.r.creative ? { x, d: x.c.total - calc(p).total } : null; }).filter(Boolean).sort((a, b) => b.d - a.d) : [];
   setMain(`<h1>📊 Талдау</h1>
-  <div class="card no-print"><div class="row"><label class="f">Сынақ${testSelect('tSel', tests, t.id)}</label><label class="f">Сынып${classSelect('cSel', classes, ca, cidsAll.length > 1)}</label><div style="flex:1"></div><button class="btn ghost" onclick="window.print()">Басып шығару</button></div></div>
+  <div class="card no-print"><div class="row"><label class="f">Сынақ${testSelect('tSel', tests, t.id)}</label><label class="f">Сынып${classSelect('cSel', classes, ca, cidsAll.length > 1)}</label><div style="flex:1"></div><button class="btn ghost" onclick="window.print()">Басып шығару</button></div>
+    <div class="tabs" id="mTabs" style="margin-top:10px">${[['all', 'Жалпы'], ['nor', 'Шығармашылықсыз'], ['cre', 'Тек шығармашылық']].map(([m, l]) => `<button class="${mode === m ? 'on' : ''}" data-m="${m}">${l}</button>`).join('')}</div></div>
+  ${mode !== 'all' ? `<p class="small muted" style="margin:8px 0 0">Көрсетілгені: <b>${mode === 'cre' ? 'тек шығармашылық бағыттағы оқушылар (30 балдан)' : 'шығармашылық бағыттағыларсыз (140 балдан)'}</b></p>` : ''}
   <div class="grid g4" style="margin-top:14px">
     <div class="stat"><b>${sm.tested}<span class="small muted"> / ${sm.all}</span></b><span>тапсырды (ҰБТ-ға қатыспайтындарсыз)</span></div>
     <div class="stat"><b>${fmt(sm.avgNor)}</b><span>орташа балл, шығармашылықсыз (${sm.nor} оқушы)</span></div>
@@ -842,10 +866,10 @@ PAGES.analysis = async (arg) => {
   <div class="grid g2" style="margin-top:16px">
     <div class="card"><h3>Пәндер бойынша</h3><div class="tbl-wrap"><table class="t"><thead><tr><th>Пән</th><th class="num">Тапсырды</th><th class="num">Орташа</th><th class="num">Сапа %</th><th class="num">Шекке жетпеді</th></tr></thead><tbody>
       ${subjStats.map((x) => `<tr><td>${SUBJ[x.k].name}</td><td class="num">${x.n}</td><td class="num">${fmt(x.avg)} <span class="tiny muted">/${SUBJ[x.k].max}</span></td><td class="num">${x.pct}%</td><td class="num ${x.low ? 'bad' : ''}">${x.low}</td></tr>`).join('')}</tbody></table></div></div>
-    <div class="card"><h3>Балл бойынша бөлініс (140 балдан)</h3><div class="chart-box"><canvas id="bk"></canvas></div></div>
+    <div class="card"><h3>Балл бойынша бөлініс (${mode === 'cre' ? 'шығармашылық, 30 балдан' : '140 балдан'})</h3><div class="chart-box"><canvas id="bk"></canvas></div></div>
   </div>
   ${cidsAll.length > 1 && !ca ? `<div class="card" style="margin-top:16px"><h3>Сыныптарды салыстыру</h3><div class="tbl-wrap"><table class="t"><thead><tr><th>Сынып</th><th class="num">Оқушы</th><th class="num">Тапсырды</th><th class="num">Орташа</th><th class="num">Шығарм. орт.</th><th class="num">Шекті балдан өтпеді</th><th class="num">Пән бойынша</th><th class="num">Үлгерім %</th><th class="num">100+</th></tr></thead><tbody>
-    ${classes.map((c) => { const q = summary(testRows(t.id, [c.id])); return `<tr><td><a href="#/analysis/${t.id}/${c.id}">${esc(c.name)}</a></td><td class="num">${q.all}</td><td class="num">${q.tested}</td><td class="num"><b>${fmt(q.avgNor)}</b></td><td class="num">${fmt(q.avgCre)}</td><td class="num">${q.totalFail}</td><td class="num">${q.subjFail}</td><td class="num">${q.passPct}%</td><td class="num">${q.over100}</td></tr>`; }).join('')}
+    ${classes.map((c) => { const q = summary(testRows(t.id, [c.id]).filter(modeOk)); return `<tr><td><a href="#/analysis/${t.id}/${c.id}">${esc(c.name)}</a></td><td class="num">${q.all}</td><td class="num">${q.tested}</td><td class="num"><b>${fmt(q.avgNor)}</b></td><td class="num">${fmt(q.avgCre)}</td><td class="num">${q.totalFail}</td><td class="num">${q.subjFail}</td><td class="num">${q.passPct}%</td><td class="num">${q.over100}</td></tr>`; }).join('')}
     <tr><td><b>Мектеп</b></td><td class="num">${sm.all}</td><td class="num">${sm.tested}</td><td class="num"><b>${fmt(sm.avgNor)}</b></td><td class="num">${fmt(sm.avgCre)}</td><td class="num">${sm.totalFail}</td><td class="num">${sm.subjFail}</td><td class="num">${sm.passPct}%</td><td class="num">${sm.over100}</td></tr></tbody></table></div></div>` : ''}
   <div class="grid g2" style="margin-top:16px">
     <div class="card"><h3>Шекті балдан өтпегендер (${fails.length})</h3>
@@ -854,8 +878,18 @@ PAGES.analysis = async (arg) => {
       ${fails.map((x) => `<tr data-f="${x.c.totalFail ? 'tot' : 'subj'}"><td><a href="#/student/${x.s.id}">${esc(x.s.name)}</a></td><td>${esc(clsName(x.s.class_id))}</td><td class="small">${[x.c.totalFail ? 'жалпы < 50' : '', ...x.c.fails.map((f) => `${SUBJ[f.k] ? (SUBJ[f.k].short || SUBJ[f.k].name) : 'бейін'}: ${f.s}`)].filter(Boolean).join('; ')}</td><td class="num">${pill(x.c.total, x.c.max, false)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Жоқ 🎉</td></tr>'}</tbody></table></div></div>
     <div class="card"><h3>Алдыңғы сынақпен салыстыру${prevT ? ` <span class="small muted">(${esc(prevT.name)})</span>` : ''}</h3>${prog.length ? `<div class="tbl-wrap"><table class="t"><thead><tr><th>Оқушы</th><th>Сынып</th><th class="num">Балл</th><th class="num">Өзгеріс</th></tr></thead><tbody>
       ${(prog.length > 20 ? [...prog.slice(0, 10), null, ...prog.slice(-10)] : prog).map((p) => !p ? `<tr><td colspan="4" class="center muted small">… ${prog.length - 20} оқушы …</td></tr>` : `<tr><td><a href="#/student/${p.x.s.id}">${esc(p.x.s.name)}</a></td><td>${esc(clsName(p.x.s.class_id))}</td><td class="num">${p.x.c.total}</td><td class="num ${p.d > 0 ? 'good' : p.d < 0 ? 'bad' : ''}">${p.d > 0 ? '+' : ''}${p.d}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Салыстыратын алдыңғы нәтиже жоқ</div>'}</div>
-  </div>`);
+  </div>
+  <div class="card" style="margin-top:16px"><h3>⚠ Ұдайы шекке жетпейтіндер (${chron.length})</h3>
+    <p class="small muted" style="margin-top:-6px">Кемінде 2 сынақта жалпы балы 50-ге жетпеген немесе бір пәннен шекті балға жетпеген оқушылар (барлық сынақтар бойынша).</p>
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>Оқушы</th><th>Сынып</th><th class="num">Өтпеген</th><th>Қай сынақтарда</th><th>Себебі (неше рет)</th><th class="num">Соңғы балл</th></tr></thead><tbody>
+    ${chron.map(({ s, ci }) => `<tr><td><a href="#/student/${s.id}">${esc(s.name)}</a></td><td class="nowrap">${esc(clsName(s.class_id))}</td><td class="num"><b class="bad">${ci.failed.length}</b><span class="tiny muted"> / ${ci.done}</span></td>
+      <td class="small">${ci.failed.map((x) => `№${allTests.indexOf(x.t) + 1}`).join(', ')}</td>
+      <td class="small">${[ci.totalLow ? `жалпы < 50: ${ci.totalLow}` : '', ...Object.entries(ci.subj).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${(SUBJ[k] || {}).short || (SUBJ[k] || {}).name || 'бейін'}: ${n}`)].filter(Boolean).join('; ')}</td>
+      <td class="num">${ci.last ? pill(ci.last.c.total, ci.last.c.max, ci.last.c.passed) : '—'}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Жоқ 🎉</td></tr>'}
+    </tbody></table></div>
+    <p class="tiny muted" style="margin-top:8px">${allTests.map((x, i) => `№${i + 1} — ${esc(x.name)}`).join(' · ')}</p></div>`);
   const go = () => { location.hash = `#/analysis/${$('#tSel').value}${$('#cSel').value ? '/' + $('#cSel').value : ''}`; };
+  $$('#mTabs button').forEach((b) => { b.onclick = () => { ST.anaMode = b.dataset.m; render(); }; });
   $('#tSel').onchange = go; $('#cSel').onchange = go;
   $$('#fTabs button').forEach((b) => { b.onclick = () => { $$('#fTabs button').forEach((y) => y.classList.toggle('on', y === b)); $$('#fTbl tbody tr[data-f]').forEach((tr) => { tr.style.display = b.dataset.f === 'all' || tr.dataset.f === b.dataset.f ? '' : 'none'; }); }; });
   chart($('#bk'), { type: 'bar', data: { labels: buckets.map((b) => b.l), datasets: [{ label: 'Оқушы саны', data: buckets.map((b) => b.n), backgroundColor: ['#d64545', '#e8b021', '#0b9b8a', '#0b6e76', '#043f4d'], borderRadius: 8 }] },
@@ -941,7 +975,7 @@ function ownerOk(classId, k, sid, name) {
   if (new Set(rows.map((t) => t.name)).size < 2) return true;
   const ids = new Set(rows.map((t) => t.id));
   const g = (ST.B.tgroups || []).find((x) => x.student_id === sid && ids.has(x.teacher_id));
-  if (!g) return true; // әлі бөлінбеген — екеуіне де көрінеді
+  if (!g) return false; // әлі ешкім қабылдамаған — ешбір мұғалімнің көрсеткішіне кірмейді
   const t = rows.find((x) => x.id === g.teacher_id);
   return !!t && t.name === name;
 }
@@ -950,6 +984,31 @@ function unassigned(classId, k, sids) {
   if (new Set(rows.map((t) => t.name)).size < 2) return 0;
   const ids = new Set(rows.map((t) => t.id));
   return sids.filter((sid) => !(ST.B.tgroups || []).some((x) => x.student_id === sid && ids.has(x.teacher_id))).length;
+}
+// Оқушы осы ҰБТ пәнін тапсыра ма (қазіргі бағыты немесе бұрынғы сынақтары бойынша)
+function takesK(s, k) {
+  if (SUBJ[k].mand) return !(k === 'M' && s.creative);
+  if (!s.creative && [s.p1, s.p2].includes(k)) return true;
+  return (IDX.resByStu[s.id] || []).some((r) => !r.creative && !r.absent && [r.p1, r.p2].includes(k));
+}
+// Екі мұғалімі бар пәндер: әр сынып/пән бойынша кім қабылдады, кім қабылданбаған
+function groupState(classId, k) {
+  const rows = teachRows(classId, k);
+  if (new Set(rows.map((t) => t.name)).size < 2) return null;
+  const ids = new Set(rows.map((t) => t.id));
+  const pool = activeStudents().filter((s) => s.class_id === classId && !s.no_ubt && takesK(s, k));
+  const own = {}; pool.forEach((s) => { const g = (ST.B.tgroups || []).find((x) => x.student_id === s.id && ids.has(x.teacher_id)); if (g) own[s.id] = rows.find((t) => t.id === g.teacher_id); });
+  return { rows, pool, own, free: pool.filter((s) => !own[s.id]) };
+}
+// Ұдайы шекке жетпейтіндер: кемінде 2 сынақта жалпы балы < 50 немесе бір пәннен шекке жетпеген
+function chronicInfo(s) {
+  const tests = sortedTests().filter((t) => t.status !== 'archived');
+  const seq = tests.map((t, i) => { const r = (IDX.res[t.id] || {})[s.id]; return hasScores(r) ? { i, t, r, c: calc(r) } : null; }).filter(Boolean);
+  const failed = seq.filter((x) => !x.c.passed);
+  const subj = {};
+  seq.forEach((x) => x.c.fails.forEach((f) => { subj[f.k] = (subj[f.k] || 0) + 1; }));
+  const totalLow = seq.filter((x) => x.c.totalFail).length;
+  return { chronic: failed.length >= 2, failed, done: seq.length, subj, totalLow, last: seq[seq.length - 1] };
 }
 // ---------- Менің пәндерім (пән мұғаліміне) ----------
 function myTeachGroups() {
@@ -968,6 +1027,38 @@ function subjScore(r, k) {
   if (r.p1 === k) return { v: r.s1 }; if (r.p2 === k) return { v: r.s2 };
   return { na: true };
 }
+const todayKz = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
+// Дайындыққа қатысу: { k: { dates:[...], by:{date:{sid:present}} } }
+function attendFor(k, sids) {
+  const set = sids ? new Set(sids) : null; const by = {};
+  (ST.B.attend || []).filter((a) => a.k === k && (!set || set.has(a.student_id))).forEach((a) => { (by[a.date] = by[a.date] || {})[a.student_id] = a.present; });
+  return { dates: Object.keys(by).sort().reverse(), by };
+}
+function attendCard(k, studs) {
+  const A = attendFor(k, studs.map((s) => s.id)); const d0 = todayKz(); const ro = isRO();
+  const last = A.dates.slice(0, 10).reverse();
+  const pct = (s) => { const ds = A.dates.filter((d) => A.by[d][s.id] != null); const n = ds.filter((d) => A.by[d][s.id]).length; return ds.length ? { n, of: ds.length, p: Math.round(n * 100 / ds.length) } : null; };
+  return `<div class="card" style="margin-top:12px" id="atCard"><div class="row between"><h3>🗓 Дайындық сабағына қатысу · ${esc(SUBJ[k].name)}</h3><span class="chip grey">${A.dates.length} сабақ белгіленген</span></div>
+    <p class="small muted" style="margin-top:-6px">Сабаққа келген оқушыларды белгілеп, «Сақтау» басыңыз. Қатысу оқушы мен ата-анаға оқушы бетінде көрінеді.</p>
+    ${ro ? '' : `<div class="row" style="gap:10px;align-items:flex-end"><label class="f">Сабақ күні<input type="date" id="atDate" value="${d0}" max="${d0}"></label>
+      <button class="btn ghost sm" id="atAll">Бәрі келді</button><button class="btn ghost sm" id="atNone">Тазалау</button><div style="flex:1"></div><button class="btn" id="atSave">Сақтау</button></div>
+    <div class="atlist" id="atList">${studs.map((s) => `<label><input type="checkbox" data-at="${s.id}"> ${esc(s.name)} <span class="tiny muted">${esc(clsName(s.class_id))}</span></label>`).join('') || '<span class="muted small">Оқушы жоқ</span>'}</div>`}
+    ${A.dates.length ? `<div class="tbl-wrap" style="margin-top:12px"><table class="t"><thead><tr><th>Оқушы</th>${last.map((d) => `<th class="num">${fdate(d).slice(0, 5)}</th>`).join('')}<th class="num">Қатысуы</th></tr></thead><tbody>
+      ${studs.map((s) => { const p = pct(s); return `<tr><td>${esc(s.name)}</td>${last.map((d) => { const v = A.by[d][s.id]; return `<td class="num">${v == null ? '<span class="muted">·</span>' : v ? '<span class="good">✓</span>' : '<span class="bad">✗</span>'}</td>`; }).join('')}
+        <td class="num">${p ? `<b class="${p.p < 50 ? 'bad' : p.p >= 80 ? 'good' : ''}">${p.p}%</b> <span class="tiny muted">${p.n}/${p.of}</span>` : '—'}</td></tr>`; }).join('')}
+      </tbody></table></div>${A.dates.length > 10 ? '<p class="tiny muted">Кестеде соңғы 10 сабақ, пайыз — барлық сабақ бойынша.</p>' : ''}` : ''}</div>`;
+}
+function bindAttend(k) {
+  const dt = $('#atDate'); if (!dt) return;
+  const fill = () => { const A = attendFor(k); const day = A.by[dt.value] || {}; $$('[data-at]').forEach((c) => { c.checked = !!day[Number(c.dataset.at)]; }); };
+  dt.onchange = fill; fill();
+  $('#atAll').onclick = () => $$('[data-at]').forEach((c) => { c.checked = true; });
+  $('#atNone').onclick = () => $$('[data-at]').forEach((c) => { c.checked = false; });
+  $('#atSave').onclick = async (e) => { const b = e.target; b.disabled = true;
+    try { const marks = $$('[data-at]').map((c) => ({ student_id: Number(c.dataset.at), present: c.checked ? 1 : 0 }));
+      await act(() => call('saveAttend', { k, date: dt.value, marks }), `Сақталды: ${marks.filter((m) => m.present).length} оқушы келді`); await reload();
+    } finally { b.disabled = false; } };
+}
 PAGES.mysubj = async (arg) => {
   const groups = myTeachGroups();
   if (!groups.length) { setMain('<h1>📘 Менің пәндерім</h1><div class="empty">Сізге сынып пәні бекітілмеген. Сынып жетекшісі «Пән мұғалімдері» бетінен қосады.</div>'); return; }
@@ -979,6 +1070,19 @@ PAGES.mysubj = async (arg) => {
     .filter((s) => S.mand ? !(k === 'M' && s.creative) || tests.some((t) => { const x = subjScore((IDX.res[t.id] || {})[s.id], k); return x.v != null; })
       : tests.some((t) => { const x = subjScore((IDX.res[t.id] || {})[s.id], k); return x.v != null; }) || (!s.creative && [s.p1, s.p2].includes(k)))
     .sort((a, b) => kk(clsName(a.class_id), clsName(b.class_id)) || kk(a.name, b.name));
+  // Екі мұғалімі бар сыныптар: өз оқушыларын қабылдау / шығару
+  const gcards = [...g.classes].map((cid) => { const st = groupState(cid, k); if (!st) return '';
+    const myRow = st.rows.find((t) => t.name === ST.me.name);
+    const mine = st.pool.filter((s) => st.own[s.id] && st.own[s.id].name === ST.me.name);
+    const others = st.pool.filter((s) => st.own[s.id] && st.own[s.id].name !== ST.me.name);
+    const nm = (s) => `<a href="#/student/${s.id}">${esc(s.name)}</a>`;
+    return `<div class="card" style="margin-top:12px"><h3>👥 ${esc(clsName(cid))} · ${esc(S.name)}: менің тобым</h3>
+      <p class="small muted" style="margin-top:-6px">Бұл пәнді сыныпта бірнеше мұғалім жүргізеді. Өзіңізге келетін оқушыларды қабылдаңыз — көрсеткіштеріңізге тек солар есептеледі. Бір оқушы бір пәннен бір ғана мұғалімде болады.</p>
+      <div class="grid g3">
+        <div><b class="small">Менің оқушыларым (${mine.length})</b><div class="glist">${mine.map((s) => `<div>${nm(s)} ${isRO() ? '' : `<button class="btn ghost sm" data-gout="${myRow.id}|${s.id}">Шығару</button>`}</div>`).join('') || '<div class="muted small">әлі жоқ</div>'}</div></div>
+        <div><b class="small">Қабылданбаған (${st.free.length})</b><div class="glist">${st.free.map((s) => `<div>${nm(s)} ${isRO() ? '' : `<button class="btn sm" data-gin="${myRow.id}|${s.id}">Қабылдау</button>`}</div>`).join('') || '<div class="muted small">барлығы бөлінген</div>'}</div></div>
+        <div><b class="small">Басқа мұғалімде (${others.length})</b><div class="glist">${others.map((s) => `<div class="muted">${esc(s.name)} <span class="tiny">— ${esc(st.own[s.id].name)}</span></div>`).join('') || '<div class="muted small">жоқ</div>'}</div></div>
+      </div></div>`; }).join('');
   const cell = (s, t) => { const x = subjScore((IDX.res[t.id] || {})[s.id], k);
     if (x.absent) return '<td class="num muted small" title="Қатыспады">қ/м</td>';
     if (x.na || x.v == null) return '<td class="num muted">—</td>';
@@ -988,15 +1092,75 @@ PAGES.mysubj = async (arg) => {
   setMain(`<h1>📘 Менің пәндерім</h1>
   <p class="muted">Тек өзіңіз сабақ беретін оқушылар: міндетті пәнде — сыныптың бәрі, бейіндік пәнде — сол пәнді тапсырғандар ғана. Шекті балл: ${S.thr} (${S.max} балдан). «қ/м» — қатыспады.</p>
   <div class="tabs">${groups.map((x) => `<button class="${x.k === k ? 'on' : ''}" data-k="${x.k}">${esc(SUBJ[x.k].name)}</button>`).join('')}</div>
-  <div class="card"><div class="row between"><h3>${esc(S.name)} · ${[...g.classes].map(clsName).join(', ')}</h3><span class="chip grey">${studs.length} оқушы</span></div>
+  ${gcards}
+  ${attendCard(k, studs)}
+  <div class="card" style="margin-top:12px"><div class="row between"><h3>${esc(S.name)} · ${[...g.classes].map(clsName).join(', ')}</h3><span class="chip grey">${studs.length} оқушы</span></div>
   <div class="tbl-wrap"><table class="t"><thead><tr><th>№</th><th>Оқушы</th><th>Сынып</th>${tests.map((t, i) => `<th class="num" title="${esc(t.name)}">№${i + 1}<div class="tiny muted">${fdate(t.date).slice(0, 5)}</div></th>`).join('')}</tr></thead><tbody>
-  ${studs.map((s, i) => `<tr><td>${i + 1}</td><td><a href="#/student/${s.id}">${esc(s.name)}</a></td><td class="nowrap">${esc(clsName(s.class_id))}</td>${tests.map((t) => cell(s, t)).join('')}</tr>`).join('') || `<tr><td colspan="${3 + tests.length}" class="muted">Оқушы жоқ</td></tr>`}
+  ${studs.map((s, i) => { const low = tests.filter((t) => { const x = subjScore((IDX.res[t.id] || {})[s.id], k); return x.v != null && x.v < S.thr; }).length;
+    return `<tr><td>${i + 1}</td><td><a href="#/student/${s.id}">${esc(s.name)}</a>${low >= 2 ? ` <span class="chip red" title="Осы пәннен ${low} сынақта шекке жетпеген">⚠ ${low} рет</span>` : ''}</td><td class="nowrap">${esc(clsName(s.class_id))}</td>${tests.map((t) => cell(s, t)).join('')}</tr>`; }).join('') || `<tr><td colspan="${3 + tests.length}" class="muted">Оқушы жоқ</td></tr>`}
   </tbody><tfoot><tr><th></th><th>Тапсырды</th><th></th>${stat.map((x) => `<th class="num">${x.n}</th>`).join('')}</tr>
   <tr><th></th><th>Орташа</th><th></th>${stat.map((x) => `<th class="num">${fmt(x.avg)}</th>`).join('')}</tr>
   <tr><th></th><th>Шекке жетпеді</th><th></th>${stat.map((x) => `<th class="num ${x.low ? 'bad' : ''}">${x.low}</th>`).join('')}</tr></tfoot></table></div>
-  <p class="tiny muted" style="margin-top:8px">${tests.map((t, i) => `№${i + 1} — ${esc(t.name)}`).join(' · ')}</p></div>`);
+  <p class="tiny muted" style="margin-top:8px">${tests.map((t, i) => `№${i + 1} — ${esc(t.name)}`).join(' · ')} · «⚠ N рет» — осы пәннен шекке N сынақта жетпеген</p></div>`);
   $$('.tabs button').forEach((b) => { b.onclick = () => { location.hash = '#/mysubj/' + b.dataset.k; }; });
+  const grp = (btn, accept) => { const [tid, sid] = btn.dataset[accept ? 'gin' : 'gout'].split('|'); btn.onclick = async () => { btn.disabled = true; await act(() => call('myGroup', { teacher_id: Number(tid), student_id: Number(sid), accept }), accept ? 'Қабылданды' : 'Шығарылды'); await reload(); }; };
+  $$('[data-gin]').forEach((b) => grp(b, true)); $$('[data-gout]').forEach((b) => grp(b, false));
+  bindAttend(k);
 };
+// ---------- Дайындық жоспарлары ----------
+const STAFF_ROLES = ['director', 'deputy', 'specialist', 'class_teacher', 'subject_teacher'];
+const PLAN_P = { year: 'Жылдық', quarter: 'Тоқсандық', month: 'Айлық', week: 'Апталық' };
+const fileUrl = (id) => `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`;
+async function readDataUrl(file) { return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('Файлды оқу мүмкін болмады')); r.readAsDataURL(file); }); }
+PAGES.plans = async (arg) => {
+  const all = ST.B.plans || [];
+  const subs = [...new Set(all.map((p) => p.subject))].sort(kk);
+  const f = subs.includes(decodeURIComponent(arg || '')) ? decodeURIComponent(arg) : '';
+  const list = all.filter((p) => !f || p.subject === f);
+  const canUp = !isRO() && STAFF_ROLES.includes(role());
+  const mySubs = [...new Set((ST.B.teachers || []).filter((t) => t.active !== 0 && ST.me && t.name === ST.me.name).map((t) => t.subject))];
+  const canDel = (p) => !isRO() && (p.teacher === ST.me.name || ['director', 'specialist'].includes(role()));
+  setMain(`<div class="row between"><h1>📑 Дайындық жоспарлары</h1>${canUp ? '<button class="btn" id="plAdd">+ Жоспар жүктеу</button>' : ''}</div>
+  <p class="muted">Пән мұғалімдерінің ҰБТ-ға дайындық жоспарлары (сурет не PDF). Барлық пайдаланушыға көрінеді.</p>
+  ${subs.length > 1 ? `<div class="tabs"><button class="${f ? '' : 'on'}" data-pf="">Барлығы (${all.length})</button>${subs.map((x) => `<button class="${x === f ? 'on' : ''}" data-pf="${esc(x)}">${esc(x)} (${all.filter((p) => p.subject === x).length})</button>`).join('')}</div>` : ''}
+  <div class="plgrid">${list.map((p) => `<div class="card plan">
+    ${p.mime === 'pdf' ? `<a class="plthumb pdf" href="${fileUrl(p.files[0])}" target="_blank" rel="noopener">📄<span>PDF ашу</span></a>`
+      : `<a class="plthumb" href="#" data-plimg="${p.id}"><img src="${photoUrl(p.files[0], 600)}" data-alt="${photoAlt(p.files[0], 600)}" onerror="if(this.dataset.alt){this.src=this.dataset.alt;this.dataset.alt=''}" alt="" loading="lazy">${p.files.length > 1 ? `<span class="plcnt">${p.files.length} бет</span>` : ''}</a>`}
+    <div class="plbody"><b>${esc(p.title)}</b><div class="small">${esc(p.subject)} · <span class="chip grey">${esc(PLAN_P[p.period] || '')}</span></div>
+    <div class="tiny muted">${esc(p.teacher)} · ${fdate(String(p.created_at).slice(0, 10))}</div>
+    ${canDel(p) ? `<button class="btn ghost sm" data-pldel="${p.id}" style="margin-top:6px">Архивке</button>` : ''}</div></div>`).join('') || '<div class="empty">Әзірге жоспар жүктелмеген</div>'}</div>`);
+  $$('[data-pf]').forEach((b) => { b.onclick = () => { location.hash = '#/plans/' + encodeURIComponent(b.dataset.pf); }; });
+  $$('[data-plimg]').forEach((a) => { a.onclick = (e) => { e.preventDefault(); const p = all.find((x) => x.id === Number(a.dataset.plimg)); lightbox(p.files, 0); }; });
+  $$('[data-pldel]').forEach((b) => { b.onclick = async () => { if (!confirm('Жоспар архивке жіберілсін бе? (сайттан жасырылады, файл сақталады)')) return; await act(() => call('archivePlan', { id: Number(b.dataset.pldel) }), 'Архивке жіберілді'); await reload(); }; });
+  const up = $('#plAdd'); if (up) up.onclick = () => modal(`<h2>Дайындық жоспарын жүктеу</h2><form class="form" id="plf">
+    <label class="f">Пән<select name="subject">${[...new Set([...mySubs, ...SCHOOL_SUBJ_LIST])].map((x) => `<option>${esc(x)}</option>`).join('')}</select></label>
+    <label class="f">Кезеңі<select name="period">${Object.entries(PLAN_P).map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
+    <label class="f">Атауы<input name="title" required maxlength="200" placeholder="Мысалы: 11-сынып, математика бойынша ҰБТ-ға дайындық жоспары"></label>
+    <label class="f">Файл: PDF (1 файл, 10 МБ-қа дейін) не сурет (10-ға дейін)<input type="file" name="file" accept="application/pdf,image/*" multiple required></label>
+    <p class="tiny muted" id="plInfo"></p>
+    <div class="acts"><button type="button" class="btn ghost" data-close>Болдырмау</button><button class="btn" id="plGo">Жүктеу</button></div></form>`, (m, close) => {
+    $('#plf', m).onsubmit = async (e) => { e.preventDefault(); const fm = e.target; const fl = [...fm.file.files]; const btn = $('#plGo', m);
+      if (!fl.length) return; const pdf = fl.filter((x) => x.type === 'application/pdf');
+      if (pdf.length && fl.length > 1) return toast('PDF-ті жеке, бір файл етіп жүктеңіз', true);
+      if (pdf.length && pdf[0].size > 10 * 1024 * 1024) return toast('PDF 10 МБ-тан аспауы керек', true);
+      if (!pdf.length && fl.length > 10) return toast('Ең көбі 10 сурет', true);
+      btn.disabled = true; $('#plInfo', m).textContent = 'Жүктелуде, күте тұрыңыз…';
+      try { const files = pdf.length ? [await readDataUrl(pdf[0])] : await Promise.all(fl.map(compressPlanImg));
+        await act(() => call('savePlan', { subject: fm.subject.value, period: fm.period.value, title: fm.title.value, files }), 'Жоспар жүктелді'); close(); await reload();
+      } catch (er) { btn.disabled = false; $('#plInfo', m).textContent = ''; } };
+  });
+};
+// Жоспар суреті: мәтін оқылатындай 2000px-ке дейін
+async function compressPlanImg(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Error('Суретті ашу мүмкін болмады: ' + file.name)); im.src = url; });
+    let w = img.naturalWidth, h = img.naturalHeight; const k = Math.min(1, 2000 / Math.max(w, h)); w = Math.round(w * k); h = Math.round(h * k);
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
+    let q = 0.85, out = cv.toDataURL('image/jpeg', q); while (out.length > 1000000 && q > 0.5) { q -= 0.1; out = cv.toDataURL('image/jpeg', q); }
+    return out;
+  } finally { URL.revokeObjectURL(url); }
+}
 PAGES.teachers = async (arg) => {
   const classes = visibleClasses(); const cids = classes.map((c) => c.id);
   const tests = sortedTests(); const t = IDX.test[arg] || latestTestWithResults(cids);
@@ -1008,6 +1172,12 @@ PAGES.teachers = async (arg) => {
   <div class="tbl-wrap"><table class="t"><thead><tr><th>Мұғалім</th><th>ҰБТ пәні</th><th>Сыныптары</th><th class="num" title="Осы пәнді тапсыратын оқушылар (бейіндік пәнде — сол пәнді таңдағандар)">Оқушы саны</th><th class="num">Тапсырды</th><th class="num">Орташа</th><th class="num">Шекке жетті</th><th class="num">Жетпеді</th></tr></thead><tbody>
   ${ind.map((x) => `<tr><td>${esc(x.name)}</td><td>${esc(x.subject)}</td><td class="small">${esc(x.classes)}</td><td class="num">${x.taught}</td><td class="num">${x.tested}</td><td class="num">${fmt(x.avg)} <span class="tiny muted">/${SUBJ[x.k].max}</span></td><td class="num good">${x.ok}</td><td class="num ${x.low ? 'bad' : ''}">${x.low}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">Дерек жоқ</td></tr>'}
   </tbody></table></div></div>` : ''}
+  ${(() => { const warn = [];
+    classes.forEach((c) => { const ks = new Set((ST.B.teachers || []).filter((x) => x.class_id === c.id && x.active !== 0).flatMap((x) => SCHOOL_SUBJ[x.subject] || []));
+      ks.forEach((k) => { const st = groupState(c.id, k); if (st && st.free.length) warn.push({ c, k, st }); }); });
+    return warn.length ? `<div class="card" style="margin-top:16px;border-color:#f0c36a;background:#fffaf0"><h3>⚠ Мұғалім әлі қабылдамаған оқушылар</h3>
+      <p class="small muted" style="margin-top:-6px">Бұл пәндерді сыныпта бірнеше мұғалім жүргізеді. Оқушыны пән мұғалімі «Менің пәндерім» бетінде өзі қабылдайды; қабылданғанша ол ешбір мұғалімнің көрсеткішіне кірмейді.</p>
+      <ul class="small" style="margin:0;padding-left:18px">${warn.map((w) => `<li><b>${esc(w.c.name)} · ${esc(SUBJ[w.k].name)}</b> (${w.st.rows.map((t) => esc(t.name)).join(', ')}): ${w.st.free.map((s) => esc(s.name)).join(', ')}</li>`).join('')}</ul></div>` : ''; })()}
   ${classes.map((c) => { const list = (ST.B.teachers || []).filter((x) => x.class_id === c.id && x.active !== 0).sort((a, b) => kk(a.subject, b.subject)); const ed = canEditClass(c.id);
     return `<div class="card" style="margin-top:16px"><div class="row between"><h3>${esc(c.name)}</h3>${ed ? `<button class="btn ghost sm" data-addt="${c.id}">+ Мұғалім қосу</button>` : ''}</div>
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Пән</th><th>Мұғалім</th>${canLogin ? '<th>Логин</th>' : ''}${ed ? '<th></th>' : ''}</tr></thead><tbody>
@@ -1015,7 +1185,7 @@ PAGES.teachers = async (arg) => {
       const st = !u && (ST.B.staff || []).find((y) => y.name === x.name && y.role !== 'subject_teacher');
       const dup = list.filter((y) => y.subject === x.subject).length > 1;
       const grpN = dup ? (ST.B.tgroups || []).filter((g) => g.teacher_id === x.id).length : 0;
-      return `<tr><td>${esc(x.subject)}${dup ? `<div class="tiny muted">${grpN ? grpN + ' оқушы тобында' : 'топқа бөлінбеген'}</div>` : ''}</td><td>${esc(x.name)}${dup && ed && list.findIndex((y) => y.subject === x.subject) === list.indexOf(x) ? ` <button class="btn ghost sm" data-grp="${c.id}|${esc(x.subject)}">👥 Топқа бөлу</button>` : ''}</td>${canLogin ? `<td class="small">${u ? `${esc(u.login)} <button class="btn ghost sm" data-reset="${u.id}">жаңа құпиясөз</button>` : st ? `<span class="muted" title="Бұл логинмен өз пәнінің нәтижелерін де көреді">${esc(st.login)} · ${esc(ROLES[st.role])}</span>` : `<button class="btn ghost sm" data-tlogin="${esc(x.name)}">Логин ашу</button>`}</td>` : ''}
+      return `<tr><td>${esc(x.subject)}${dup ? `<div class="tiny muted">${grpN} оқушы қабылдаған</div>` : ''}</td><td>${esc(x.name)}</td>${canLogin ? `<td class="small">${u ? `${esc(u.login)} <button class="btn ghost sm" data-reset="${u.id}">жаңа құпиясөз</button>` : st ? `<span class="muted" title="Бұл логинмен өз пәнінің нәтижелерін де көреді">${esc(st.login)} · ${esc(ROLES[st.role])}</span>` : `<button class="btn ghost sm" data-tlogin="${esc(x.name)}">Логин ашу</button>`}</td>` : ''}
       ${ed ? `<td class="nowrap"><button class="btn ghost sm" data-et="${x.id}">Өзгерту</button> <button class="btn danger sm" data-rt="${x.id}">Шығару</button></td>` : ''}</tr>`; }).join('') || '<tr><td colspan="4" class="muted">Мұғалім енгізілмеген</td></tr>'}
     </tbody></table></div></div>`; }).join('')}`);
   if ($('#tSel')) $('#tSel').onchange = () => { location.hash = '#/teachers/' + $('#tSel').value; };
@@ -1029,31 +1199,8 @@ PAGES.teachers = async (arg) => {
   $$('[data-et]').forEach((b) => { const x = ST.B.teachers.find((y) => y.id === Number(b.dataset.et)); b.onclick = () => edit(x, x.class_id); });
   $$('[data-rt]').forEach((b) => { b.onclick = async () => { const x = ST.B.teachers.find((y) => y.id === Number(b.dataset.rt)); if (!confirm(`${x.name} (${x.subject}) тізімнен шығарылсын ба? Дерек архивте сақталады.`)) return; await act(() => call('saveTeacher', { ...x, active: 0 }), 'Шығарылды'); await reload(); }; });
   $$('[data-tlogin]').forEach((b) => { b.onclick = async () => { if (!confirm(`${b.dataset.tlogin} үшін логин ашылсын ба?`)) return; const c = await act(() => call('createLogin', { kind: 'subject_teacher', name: b.dataset.tlogin })); await reload(); credModal(c, 'Пән мұғалімінің логині'); }; });
-  $$('[data-grp]').forEach((b) => { b.onclick = () => { const [cid, subj] = b.dataset.grp.split('|'); groupModal(Number(cid), subj); }; });
   bindLoginButtons();
 };
-function groupModal(classId, subject) {
-  const tch = (ST.B.teachers || []).filter((t) => t.class_id === classId && t.subject === subject && t.active !== 0);
-  const keys = SCHOOL_SUBJ[subject] || [];
-  const prof = keys.filter((k) => !SUBJ[k].mand);
-  // Бейіндік пән болса — сол пәнді таңдағандар (қазіргі бағыты немесе бұрынғы сынақтарда тапсырғандар); міндетті болса — бәрі
-  const takes = (s) => !prof.length || keys.some((k) => SUBJ[k].mand) || (!s.creative && prof.some((k) => [s.p1, s.p2].includes(k)))
-    || (IDX.resByStu[s.id] || []).some((r) => !r.creative && prof.some((k) => [r.p1, r.p2].includes(k)));
-  const studs = activeStudents().filter((s) => s.class_id === classId && takes(s)).sort((a, b) => kk(a.name, b.name));
-  const cur = (sid) => { const g = (ST.B.tgroups || []).find((x) => x.student_id === sid && tch.some((t) => t.id === x.teacher_id)); return g ? g.teacher_id : 0; };
-  modal(`<h2>👥 ${esc(subject)} · ${esc(clsName(classId))}: топқа бөлу</h2>
-    <p class="small muted">Әр оқушыны өз мұғалімінің тобына белгілеңіз. Сонда мұғалімнің көрсеткіштері мен «Менің пәндерім» бетінде тек өз тобы есептеледі. Бөлінбеген оқушы екі мұғалімге де көрінеді.</p>
-    <div class="tbl-wrap" style="max-height:55vh;overflow:auto"><table class="t"><thead><tr><th>Оқушы</th>${tch.map((t) => `<th class="center">${esc(t.name)}</th>`).join('')}<th class="center muted">Бөлінбеген</th></tr></thead><tbody>
-    ${studs.map((s) => `<tr><td>${esc(s.name)}<div class="tiny muted">${esc(pairText(s))}</div></td>${tch.map((t) => `<td class="center"><input type="radio" name="g${s.id}" value="${t.id}" ${cur(s.id) === t.id ? 'checked' : ''}></td>`).join('')}<td class="center"><input type="radio" name="g${s.id}" value="0" ${cur(s.id) ? '' : 'checked'}></td></tr>`).join('') || `<tr><td colspan="${tch.length + 2}" class="muted">Бұл пәнді тапсыратын оқушы жоқ</td></tr>`}
-    </tbody></table></div>
-    <div class="acts"><button class="btn ghost" data-close>Болдырмау</button><button class="btn" id="gSave">Сақтау</button></div>`, (m, close) => {
-    $('#gSave', m).onclick = async () => {
-      const assign = studs.map((s) => ({ student_id: s.id, teacher_id: Number(($(`input[name="g${s.id}"]:checked`, m) || {}).value || 0) }));
-      await act(() => call('saveGroups', { class_id: classId, subject, assign }), 'Сақталды'); close(); await reload();
-    };
-  });
-}
-
 // --- Кәсіби бағдар ---
 PAGES.career = async (arg) => {
   const G = await loadGrant();
