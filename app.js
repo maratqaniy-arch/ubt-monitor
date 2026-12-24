@@ -881,7 +881,7 @@ function teacherIndicators(t, classIds) {
       const p = r ? [r.p1, r.p2] : [x.s.p1, x.s.p2];
       return p.includes(g.k);
     };
-    const rows = testRows(t.id, [...g.classes]).filter(mine);
+    const rows = testRows(t.id, [...g.classes]).filter(mine).filter((x) => ownerOk(x.s.class_id, g.k, x.s.id, g.name));
     const vals = [];
     rows.forEach((x) => { if (!x.r) return; const r = x.r;
       if (SUBJ[g.k].mand) { const v = r[{ H: 'h', R: 'r', M: 'm' }[g.k]]; if (v != null) vals.push(v); }
@@ -934,6 +934,23 @@ PAGES.badges = async () => {
       options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } } }, scales: { y: { min: 0, max: 140 } } } });
   });
 };
+// Бір сыныпта бір пәнді бірнеше мұғалім жүргізсе: оқушы қай мұғалімнің тобында
+function teachRows(classId, k) { return (ST.B.teachers || []).filter((t) => t.active !== 0 && t.class_id === classId && (SCHOOL_SUBJ[t.subject] || []).includes(k)); }
+function ownerOk(classId, k, sid, name) {
+  const rows = teachRows(classId, k);
+  if (new Set(rows.map((t) => t.name)).size < 2) return true;
+  const ids = new Set(rows.map((t) => t.id));
+  const g = (ST.B.tgroups || []).find((x) => x.student_id === sid && ids.has(x.teacher_id));
+  if (!g) return true; // әлі бөлінбеген — екеуіне де көрінеді
+  const t = rows.find((x) => x.id === g.teacher_id);
+  return !!t && t.name === name;
+}
+function unassigned(classId, k, sids) {
+  const rows = teachRows(classId, k);
+  if (new Set(rows.map((t) => t.name)).size < 2) return 0;
+  const ids = new Set(rows.map((t) => t.id));
+  return sids.filter((sid) => !(ST.B.tgroups || []).some((x) => x.student_id === sid && ids.has(x.teacher_id))).length;
+}
 // ---------- Менің пәндерім (пән мұғаліміне) ----------
 function myTeachGroups() {
   if (!ST.me) return [];
@@ -958,7 +975,7 @@ PAGES.mysubj = async (arg) => {
   const g = groups.find((x) => x.k === k);
   const tests = sortedTests().filter((t) => t.status !== 'archived');
   const S = SUBJ[k];
-  const studs = activeStudents().filter((s) => !s.no_ubt && g.classes.has(s.class_id))
+  const studs = activeStudents().filter((s) => !s.no_ubt && g.classes.has(s.class_id) && ownerOk(s.class_id, k, s.id, ST.me.name))
     .filter((s) => S.mand ? !(k === 'M' && s.creative) || tests.some((t) => { const x = subjScore((IDX.res[t.id] || {})[s.id], k); return x.v != null; })
       : tests.some((t) => { const x = subjScore((IDX.res[t.id] || {})[s.id], k); return x.v != null; }) || (!s.creative && [s.p1, s.p2].includes(k)))
     .sort((a, b) => kk(clsName(a.class_id), clsName(b.class_id)) || kk(a.name, b.name));
@@ -996,7 +1013,9 @@ PAGES.teachers = async (arg) => {
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Пән</th><th>Мұғалім</th>${canLogin ? '<th>Логин</th>' : ''}${ed ? '<th></th>' : ''}</tr></thead><tbody>
     ${list.map((x) => { const u = users.find((y) => y.role === 'subject_teacher' && y.name === x.name && y.active);
       const st = !u && (ST.B.staff || []).find((y) => y.name === x.name && y.role !== 'subject_teacher');
-      return `<tr><td>${esc(x.subject)}</td><td>${esc(x.name)}</td>${canLogin ? `<td class="small">${u ? `${esc(u.login)} <button class="btn ghost sm" data-reset="${u.id}">жаңа құпиясөз</button>` : st ? `<span class="muted" title="Бұл логинмен өз пәнінің нәтижелерін де көреді">${esc(st.login)} · ${esc(ROLES[st.role])}</span>` : `<button class="btn ghost sm" data-tlogin="${esc(x.name)}">Логин ашу</button>`}</td>` : ''}
+      const dup = list.filter((y) => y.subject === x.subject).length > 1;
+      const grpN = dup ? (ST.B.tgroups || []).filter((g) => g.teacher_id === x.id).length : 0;
+      return `<tr><td>${esc(x.subject)}${dup ? `<div class="tiny muted">${grpN ? grpN + ' оқушы тобында' : 'топқа бөлінбеген'}</div>` : ''}</td><td>${esc(x.name)}${dup && ed && list.findIndex((y) => y.subject === x.subject) === list.indexOf(x) ? ` <button class="btn ghost sm" data-grp="${c.id}|${esc(x.subject)}">👥 Топқа бөлу</button>` : ''}</td>${canLogin ? `<td class="small">${u ? `${esc(u.login)} <button class="btn ghost sm" data-reset="${u.id}">жаңа құпиясөз</button>` : st ? `<span class="muted" title="Бұл логинмен өз пәнінің нәтижелерін де көреді">${esc(st.login)} · ${esc(ROLES[st.role])}</span>` : `<button class="btn ghost sm" data-tlogin="${esc(x.name)}">Логин ашу</button>`}</td>` : ''}
       ${ed ? `<td class="nowrap"><button class="btn ghost sm" data-et="${x.id}">Өзгерту</button> <button class="btn danger sm" data-rt="${x.id}">Шығару</button></td>` : ''}</tr>`; }).join('') || '<tr><td colspan="4" class="muted">Мұғалім енгізілмеген</td></tr>'}
     </tbody></table></div></div>`; }).join('')}`);
   if ($('#tSel')) $('#tSel').onchange = () => { location.hash = '#/teachers/' + $('#tSel').value; };
@@ -1010,8 +1029,30 @@ PAGES.teachers = async (arg) => {
   $$('[data-et]').forEach((b) => { const x = ST.B.teachers.find((y) => y.id === Number(b.dataset.et)); b.onclick = () => edit(x, x.class_id); });
   $$('[data-rt]').forEach((b) => { b.onclick = async () => { const x = ST.B.teachers.find((y) => y.id === Number(b.dataset.rt)); if (!confirm(`${x.name} (${x.subject}) тізімнен шығарылсын ба? Дерек архивте сақталады.`)) return; await act(() => call('saveTeacher', { ...x, active: 0 }), 'Шығарылды'); await reload(); }; });
   $$('[data-tlogin]').forEach((b) => { b.onclick = async () => { if (!confirm(`${b.dataset.tlogin} үшін логин ашылсын ба?`)) return; const c = await act(() => call('createLogin', { kind: 'subject_teacher', name: b.dataset.tlogin })); await reload(); credModal(c, 'Пән мұғалімінің логині'); }; });
+  $$('[data-grp]').forEach((b) => { b.onclick = () => { const [cid, subj] = b.dataset.grp.split('|'); groupModal(Number(cid), subj); }; });
   bindLoginButtons();
 };
+function groupModal(classId, subject) {
+  const tch = (ST.B.teachers || []).filter((t) => t.class_id === classId && t.subject === subject && t.active !== 0);
+  const keys = SCHOOL_SUBJ[subject] || [];
+  const prof = keys.filter((k) => !SUBJ[k].mand);
+  // Бейіндік пән болса — сол пәнді таңдағандар (қазіргі бағыты немесе бұрынғы сынақтарда тапсырғандар); міндетті болса — бәрі
+  const takes = (s) => !prof.length || keys.some((k) => SUBJ[k].mand) || (!s.creative && prof.some((k) => [s.p1, s.p2].includes(k)))
+    || (IDX.resByStu[s.id] || []).some((r) => !r.creative && prof.some((k) => [r.p1, r.p2].includes(k)));
+  const studs = activeStudents().filter((s) => s.class_id === classId && takes(s)).sort((a, b) => kk(a.name, b.name));
+  const cur = (sid) => { const g = (ST.B.tgroups || []).find((x) => x.student_id === sid && tch.some((t) => t.id === x.teacher_id)); return g ? g.teacher_id : 0; };
+  modal(`<h2>👥 ${esc(subject)} · ${esc(clsName(classId))}: топқа бөлу</h2>
+    <p class="small muted">Әр оқушыны өз мұғалімінің тобына белгілеңіз. Сонда мұғалімнің көрсеткіштері мен «Менің пәндерім» бетінде тек өз тобы есептеледі. Бөлінбеген оқушы екі мұғалімге де көрінеді.</p>
+    <div class="tbl-wrap" style="max-height:55vh;overflow:auto"><table class="t"><thead><tr><th>Оқушы</th>${tch.map((t) => `<th class="center">${esc(t.name)}</th>`).join('')}<th class="center muted">Бөлінбеген</th></tr></thead><tbody>
+    ${studs.map((s) => `<tr><td>${esc(s.name)}<div class="tiny muted">${esc(pairText(s))}</div></td>${tch.map((t) => `<td class="center"><input type="radio" name="g${s.id}" value="${t.id}" ${cur(s.id) === t.id ? 'checked' : ''}></td>`).join('')}<td class="center"><input type="radio" name="g${s.id}" value="0" ${cur(s.id) ? '' : 'checked'}></td></tr>`).join('') || `<tr><td colspan="${tch.length + 2}" class="muted">Бұл пәнді тапсыратын оқушы жоқ</td></tr>`}
+    </tbody></table></div>
+    <div class="acts"><button class="btn ghost" data-close>Болдырмау</button><button class="btn" id="gSave">Сақтау</button></div>`, (m, close) => {
+    $('#gSave', m).onclick = async () => {
+      const assign = studs.map((s) => ({ student_id: s.id, teacher_id: Number(($(`input[name="g${s.id}"]:checked`, m) || {}).value || 0) }));
+      await act(() => call('saveGroups', { class_id: classId, subject, assign }), 'Сақталды'); close(); await reload();
+    };
+  });
+}
 
 // --- Кәсіби бағдар ---
 PAGES.career = async (arg) => {
